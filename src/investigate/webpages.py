@@ -251,7 +251,8 @@ def _filter_form(f: Filters) -> str:
     kinds = _options(KIND_LABELS, f.kind, "Jede Art")
     verdicts = _options(VERDICT_LABELS, f.verdict, "Jedes Urteil")
     return (
-        '<form class="filters" method="get" action="/">'
+        '<form class="filters" method="get" action="/" '
+        'onchange="this.requestSubmit()">'
         '<input type="search" name="q" placeholder="Titel suchen" aria-label="Titel suchen" '
         f'value="{escape(f.q, quote=True)}">'
         f'<select name="kind" aria-label="Art">{kinds}</select>'
@@ -260,7 +261,8 @@ def _filter_form(f: Filters) -> str:
         'aria-label="Von">'
         f'<input type="date" name="until" value="{escape(f.until, quote=True)}" title="Bis" '
         'aria-label="Bis">'
-        '<button type="submit">Filtern</button> <a href="/">Zurücksetzen</a></form>'
+        '<noscript><button type="submit">Filtern</button></noscript> '
+        '<a href="/">Zurücksetzen</a></form>'
     )
 
 
