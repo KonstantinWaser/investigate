@@ -24,7 +24,7 @@ def test_report_shows_structured_result():
     html = _render(GOOD_RESULT)
     assert "<title>Found a thing</title>" in html
     assert "The thing exists." in html
-    assert "high confidence" in html
+    assert "Hohe Sicherheit" in html
     assert 'href="https://example.com/docs"' in html
 
 
@@ -34,7 +34,9 @@ def test_report_is_self_contained():
     assert "<link" not in html
     assert "<img" not in html
     assert "@import" not in html
-    assert "url(" not in html
+    # The look's fonts are the only resources, embedded as data URIs; nothing is fetched.
+    assert set(re.findall(r"url\(([^)]{0,20})", html)) == {"data:font/woff2;base64,"[:20]}
+    assert not re.search(r"https?://[^\"' )]*\.(woff2?|css|js|png)", html)
     assert not re.search(r"\bsrc=", html)
     # The only URLs are citation anchors, never resources the page loads.
     assert re.findall(r'(?:href|src)="([^"]+)"', html) == ["https://example.com/docs"]
@@ -69,19 +71,19 @@ def test_markdown_body_renders_but_link_scheme_is_safe():
 
 def test_malformed_result_report_says_so():
     html = _render("some text\n```json\n{oops}\n```\n")
-    assert "missing or malformed" in html
+    assert "fehlt oder ist fehlerhaft" in html
     assert "some text" in html
     assert "not valid JSON" in html
 
 
 def test_missing_result_report_says_so():
     html = _render(None)
-    assert "missing or malformed" in html
+    assert "fehlt oder ist fehlerhaft" in html
     assert "produced no result" in html
 
 
 def test_status_notices():
-    assert "time limit" in _render(GOOD_RESULT, status="partial")
+    assert "Zeitlimit" in _render(GOOD_RESULT, status="partial")
     failed = _render(None, status="failed", error="boom <b>")
-    assert "Run failed" in failed
+    assert "Dieser Lauf ist fehlgeschlagen" in failed
     assert "boom &lt;b&gt;" in failed

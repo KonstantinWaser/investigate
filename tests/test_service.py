@@ -81,13 +81,13 @@ def test_missing_result_still_produces_report(home):
     result = _run(home, FakeRunner(result_file=None, text=""))
     html = result.report_path.read_text(encoding="utf-8")
     assert result.status == "completed"
-    assert "missing or malformed" in html
+    assert "fehlt oder ist fehlerhaft" in html
     assert not (result.folder / "result.json").exists()
 
 
 def test_malformed_result_still_produces_report(home):
     result = _run(home, FakeRunner(result_file="text\n```json\n{broken\n```\n"))
-    assert "missing or malformed" in result.report_path.read_text(encoding="utf-8")
+    assert "fehlt oder ist fehlerhaft" in result.report_path.read_text(encoding="utf-8")
     assert not (result.folder / "result.json").exists()
 
 

@@ -66,7 +66,7 @@ def test_parallel_limit_is_honoured_and_waiting_runs_show_as_queued(home):
         assert sorted(statuses.values()) == ["queued", "queued", "running", "running"]
         assert [statuses[i] for i in ids[2:]] == ["queued", "queued"]
         page = Client(srv).get("/")[2]
-        assert b"queued" in page and b"running" in page
+        assert b"wartet" in page.lower() and "läuft".encode() in page.lower()
         assert Client(srv).post(f"/runs/{ids[3]}/delete")[0] == 409  # queued: not deletable
 
         runner.release.set()

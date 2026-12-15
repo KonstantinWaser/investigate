@@ -52,67 +52,73 @@ class Section:
 CONTEXTS_KEY = "context_files"  # edited as rows of name and path, not as a Field
 CONTEXT_BLANK_ROWS = 2
 
+DEPTH_NAMES = {"quick": "Schnell", "standard": "Standard", "deep": "Tief"}
 _DEPTH_FIELDS = tuple(
     f
     for depth in ("quick", "standard", "deep")
     for f in (
         Field(
-            f"depths.{depth}.model", f"{depth.capitalize()} model", "text", "Empty: CLI default."
+            f"depths.{depth}.model",
+            f"{DEPTH_NAMES[depth]}: Modell",
+            "text",
+            "Leer: Standard der CLI.",
         ),
         Field(
-            f"depths.{depth}.timeout_minutes", f"{depth.capitalize()} timeout (minutes)", "number"
+            f"depths.{depth}.timeout_minutes",
+            f"{DEPTH_NAMES[depth]}: Zeitlimit (Minuten)",
+            "number",
         ),
     )
 )
 
 SECTIONS: tuple[Section, ...] = (
     Section(
-        "Runs",
+        "Läufe",
         (
             Field(
                 "parallel_runs",
-                "Runs at once",
+                "Läufe gleichzeitig",
                 "number",
-                "1 to 3. More wait in the queue. Applies to the queue straight away.",
+                "1 bis 3. Weitere warten in der Warteschlange. Gilt sofort für die Warteschlange.",
             ),
             Field(
                 "permission_mode",
-                "Permission mode",
+                "Berechtigungsmodus",
                 "choice",
-                "Bypass runs the agent with no permission prompts. Allowlist limits it to web "
-                "search, web fetch, your Context files and its own run folder.",
+                "Bypass startet den Agenten ohne Rückfragen. Allowlist beschränkt ihn auf "
+                "Websuche, Web-Abruf, deine Kontext-Dateien und seinen eigenen Lauf-Ordner.",
                 (("bypass", "Bypass"), ("allowlist", "Allowlist")),
             ),
-            Field("language", "Report language", "text"),
+            Field("language", "Sprache der Berichte", "text"),
             Field(
                 "browser",
-                "Use the logged-in browser",
+                "Angemeldeten Browser verwenden",
                 "bool",
-                "Run `investigate login` once first.",
+                "Führe vorher einmal `investigate login` aus.",
             ),
-            Field("max_attachment_mb", "Largest attachment (MB)", "number"),
+            Field("max_attachment_mb", "Größter Anhang (MB)", "number"),
         ),
-        "Runs already started keep the settings they began with.",
+        "Bereits gestartete Läufe behalten die Einstellungen, mit denen sie begannen.",
     ),
-    Section("Depths", _DEPTH_FIELDS),
+    Section("Tiefen", _DEPTH_FIELDS),
     Section(
         "Tray",
         (
             Field(
                 "hotkey",
-                "Quick-capture hotkey",
+                "Tastenkürzel für die Schnelleingabe",
                 "text",
-                "For example ctrl+alt+i: ctrl, alt, shift or win, then a letter, digit or F1 to "
-                "F24. Empty turns it off.",
+                "Zum Beispiel ctrl+alt+i: ctrl, alt, shift oder win, dann ein Buchstabe, eine "
+                "Ziffer oder F1 bis F24. Leer schaltet es aus.",
             ),
             Field(
                 "start_at_login",
-                "Start the tray when I log in",
+                "Tray beim Anmelden starten",
                 "bool",
             ),
         ),
-        "The hotkey and start at login apply as soon as you save, while the tray app is "
-        "running. Under `investigate serve` they take effect the next time the tray starts.",
+        "Tastenkürzel und Start beim Anmelden gelten sofort nach dem Speichern, solange die "
+        "Tray-App läuft. Unter `investigate serve` gelten sie beim nächsten Start des Trays.",
     ),
 )
 

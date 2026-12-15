@@ -1,84 +1,32 @@
 """Render the Report: one self-contained HTML page, the same template for every Run.
 
-All agent text is escaped. The page has inline CSS and no scripts or fonts, so viewing it makes no
-network request. The only images are the Item's own attached images, shown as thumbnails by
-relative path into `attachments/` of the run folder the page sits in. Raw HTML in the Markdown
-body is escaped and images in it are disabled.
+All agent text is escaped. The page has inline CSS, the look's fonts as data URIs and no scripts,
+so viewing it makes no network request. The only images are the Item's own attached images, shown
+as thumbnails by relative path into `attachments/` of the run folder the page sits in. Raw HTML in
+the Markdown body is escaped and images in it are disabled.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from html import escape
 from urllib.parse import quote, urlparse
 
 from markdown_it import MarkdownIt
 
+from investigate import theme
 from investigate.attachments import Attachment
 from investigate.result import ParsedResult, parse_result
-from investigate.webpages import VERDICT_LABELS
 
 _md = MarkdownIt("commonmark", {"html": False}).disable("image")
 
 STATUS_NOTES = {
-    "partial": "This Run hit its Depth time limit and was stopped. The Report holds what the "
-    "agent had written by then and may be incomplete.",
-    "failed": "This Run failed. See agent.log in the run folder for the error.",
+    "partial": "Dieser Lauf hat das Zeitlimit seiner Tiefe erreicht und wurde gestoppt. Der "
+    "Bericht enthält, was der Agent bis dahin geschrieben hatte, und ist womöglich unvollständig.",
+    "failed": "Dieser Lauf ist fehlgeschlagen. Den Fehler zeigt agent.log im Lauf-Ordner.",
 }
-
-_CSS = """\
-:root{color-scheme:light dark;--bg:#fff;--fg:#1c1e21;--muted:#5f6670;--line:#d9dde3;\
---card:#f6f7f9;--warn:#fff4d6;--warnfg:#5a4300;--bad:#fde8e8;--badfg:#7a1d1d;--link:#1459b3}
-@media(prefers-color-scheme:dark){.v-confirmed{background:#173a22;color:#9fe0b2}\
-.v-partly_true{background:#3d3210;color:#f0d68a}\
-.v-outdated{background:#25264a;color:#b9bbf0}\
-.v-unverified{background:#2e3033;color:#c3c7cc}\
-.v-wrong{background:#431a1a;color:#f3b4b4}}
-@media(prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#e6e8eb;--muted:#9aa3ad;\
---line:#2f343b;--card:#1d2024;--warn:#3a2f10;--warnfg:#f0d68a;--bad:#3b1a1a;--badfg:#f3b4b4;\
---link:#7db3ff}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
-main{max-width:46rem;margin:0 auto;padding:2rem 1rem 4rem}
-h1{font-size:1.7rem;line-height:1.2;margin:0 0 .5rem}
-h2{font-size:1.2rem;margin:2rem 0 .75rem}
-h3{font-size:1rem;margin:1.25rem 0 .25rem}
-a{color:var(--link)}
-.meta{color:var(--muted);font-size:.85rem;margin-bottom:1.5rem}
-.summary{font-size:1.1rem}
-.notice{padding:.75rem 1rem;border-radius:.5rem;margin:1rem 0;background:var(--warn);\
-color:var(--warnfg)}
-.notice.bad{background:var(--bad);color:var(--badfg)}
-.finding{border:1px solid var(--line);background:var(--card);border-radius:.5rem;\
-padding:.9rem 1rem;margin:.75rem 0}
-.finding p{margin:.25rem 0}
-.conf{display:inline-block;font-size:.75rem;font-weight:600;text-transform:uppercase;\
-border:1px solid var(--line);border-radius:1rem;padding:0 .5rem;color:var(--muted)}
-.verdict{display:inline-block;font-size:.75rem;font-weight:700;border-radius:1rem;\
-padding:.05rem .6rem;border:1px solid transparent}
-.v-confirmed{background:#dcf5e3;color:#0d5a26}
-.v-partly_true{background:#fff1cc;color:#6b4a00}
-.v-outdated{background:#e8e8f5;color:#2d2f7a}
-.v-unverified{background:#ececec;color:#444}
-.v-wrong{background:#fde1e1;color:#8a1212}
-.promote{margin:1.5rem 0}
-.promote select,.promote button{font:inherit;padding:.35rem .6rem}
-.cites{margin:.5rem 0 0;padding-left:1.2rem;font-size:.9rem}
-.note{color:var(--muted)}
-details{margin-top:1.5rem}
-.followup{border-top:2px solid var(--line);margin-top:2rem}
-.followup blockquote{margin:.5rem 0;padding:.25rem .75rem;border-left:3px solid var(--line);\
-white-space:pre-wrap}
-.followup-box textarea{box-sizing:border-box;width:100%;min-height:5rem;font:inherit;\
-background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:.4rem;\
-padding:.5rem}
-.followup-box button{font:inherit;margin-top:.5rem;padding:.35rem 1rem}
-.thumbs{display:flex;flex-wrap:wrap;gap:.75rem;margin:.5rem 0}
-.thumbs img{max-width:12rem;max-height:9rem;border:1px solid var(--line);border-radius:.4rem}
-pre{white-space:pre-wrap;word-break:break-word;background:var(--card);padding:.75rem;\
-border-radius:.5rem;font-size:.85rem}
-"""
-
 
 # Comment markers in report.html. The page is a plain file; the Follow-up sections live between
 # the first two, and the server swaps the third for the ask box (and adds a progress refresh at
@@ -87,6 +35,10 @@ FOLLOWUPS_OPEN = "<!--investigate:followups-->"
 FOLLOWUPS_CLOSE = "<!--/investigate:followups-->"
 FOLLOWUP_BOX = "<!--investigate:followup-box-->"
 HEAD_MARK = "<!--investigate:head-->"
+NAV_MARK = "<!--investigate:nav-->"  # the server swaps in the header with its links
+# Written into every Report; a Report without it is drawn again at start-up (see `restyle`).
+LOOK_PREFIX = "<!--investigate:look="
+LOOK_MARK = LOOK_PREFIX + "2-->"
 
 
 def render_followups(entries: list[dict]) -> str:
@@ -98,7 +50,8 @@ def render_followups(entries: list[dict]) -> str:
         structured = parsed.structured
         parts = [
             f'<section class="followup" id="followup-{n}">',
-            f"<h2>Follow-up {n}, {escape(str(entry.get('asked', '')))}</h2>",
+            f"<h2>Nachfrage {n}",
+            f'<span class="meta">{escape(str(entry.get("asked", "")))}</span></h2>',
             f"<blockquote>{escape(str(entry.get('question', '')))}</blockquote>",
         ]
         if entry.get("note"):
@@ -107,24 +60,26 @@ def render_followups(entries: list[dict]) -> str:
         if new_run:
             href = escape(quote(str(new_run), safe=""), quote=True)
             parts.append(
-                f'<p>The answer is in a new Run: <a href="/runs/{href}/">'
+                f'<p>Die Antwort steht in einem neuen Lauf: <a class="lk" href="/runs/{href}/">'
                 f"{escape(str(new_run))}</a></p>"
             )
         status = entry.get("status")
         if status == "partial":
             parts.append(f'<div class="notice">{escape(STATUS_NOTES["partial"])}</div>')
         if status == "failed":
-            error = entry.get("error") or "The Follow-up failed."
-            parts.append(f'<div class="notice bad">Follow-up failed: {escape(str(error))}</div>')
+            error = entry.get("error") or "Die Nachfrage ist fehlgeschlagen."
+            parts.append(
+                f'<div class="notice bad">Nachfrage fehlgeschlagen: {escape(str(error))}</div>'
+            )
         if text.strip() and not new_run:
             if structured:
-                parts.append(f'<p class="summary">{escape(structured.summary)}</p>')
+                parts.append(f'<p class="lead">{escape(structured.summary)}</p>')
                 parts.append(_findings(parsed, "h3"))
             else:
                 problems = "".join(f"<li>{escape(p)}</li>" for p in parsed.problems)
                 parts.append(
-                    '<div class="notice bad">The structured answer is missing or malformed, so '
-                    f"the agent's raw text is shown.<ul>{problems}</ul></div>"
+                    '<div class="notice bad">Die strukturierte Antwort fehlt oder ist fehlerhaft, '
+                    f"deshalb steht hier der Rohtext des Agenten.<ul>{problems}</ul></div>"
                 )
             if parsed.body:
                 parts.append(_md.render(parsed.body))
@@ -146,42 +101,61 @@ class ReportInput:
     contexts: tuple[str, ...] = ()  # Context names in config order, one subsection each
     attachments: tuple[Attachment, ...] = ()
     notes: tuple[str, ...] = ()  # shown as notices, e.g. "no transcript was available"
-    run_id: str = ""  # a Fact-check's id, for its "Promote to Investigation" form
+    run_id: str = ""  # a Fact-check's id, for its "Zur Recherche machen" form
     promoted_from: str | None = None  # an Investigation made from this Fact-check
 
 
 def _safe_link(url: str, label: str) -> str:
     if urlparse(url).scheme in ("http", "https"):
-        return f'<a href="{escape(url, quote=True)}" rel="noopener noreferrer">{escape(label)}</a>'
+        return (
+            f'<a class="lk" href="{escape(url, quote=True)}" rel="noopener noreferrer">'
+            f"{escape(label)}</a>"
+        )
     return f"{escape(label)} ({escape(url)})"
 
 
 def _citations(citations) -> str:
     if not citations:
-        return '<p class="note">No citations.</p>'
-    rows = []
+        return '<p class="meta">Keine Quellen.</p>'
+    tags = []
     for c in citations:
-        note = f' <span class="note">{escape(c.note)}</span>' if c.note else ""
-        rows.append(f"<li>{_safe_link(c.url, c.title)}{note}</li>")
-    return f'<ul class="cites">{"".join(rows)}</ul>'
+        title = f' title="{escape(c.note, quote=True)}"' if c.note else ""
+        if urlparse(c.url).scheme in ("http", "https"):
+            tags.append(
+                f'<a href="{escape(c.url, quote=True)}" rel="noopener noreferrer"{title}>'
+                f"{escape(c.title)}</a>"
+            )
+        else:
+            tags.append(f'<span class="nolink">{escape(c.title)} ({escape(c.url)})</span>')
+    return f'<div class="tags">{"".join(tags)}</div>'
+
+
+_CONFIDENCE = {
+    "high": "Hohe Sicherheit",
+    "medium": "Mittlere Sicherheit",
+    "low": "Niedrige Sicherheit",
+}
 
 
 def _findings(result: ParsedResult, level: str = "h2") -> str:
     structured = result.structured
     if structured is None:
         return ""
+    if not structured.findings and structured.claims is not None:
+        return ""  # a Fact-check lists claims, not findings
     if not structured.findings:
-        return f'<{level}>Findings</{level}><p class="note">The agent reported no findings.</p>'
+        none = "Der Agent hat keine Ergebnisse gemeldet."
+        return f'<{level}>Ergebnisse</{level}><p class="hint">{none}</p>'
     blocks = []
-    for f in structured.findings:
+    for n, f in enumerate(structured.findings, 1):
         detail = f"<p>{escape(f.detail)}</p>" if f.detail else ""
         blocks.append(
-            '<div class="finding">'
-            f"<p><strong>{escape(f.claim)}</strong> "
-            f'<span class="conf">{escape(f.confidence)} confidence</span></p>'
-            f"{detail}{_citations(f.citations)}</div>"
+            f'<article class="ex"><span class="no">{n}</span><div>'
+            f"<h3>{escape(f.claim)}</h3>{detail}"
+            f'<p class="meta">{escape(_CONFIDENCE.get(f.confidence, f.confidence))}</p>'
+            f"{_citations(f.citations)}</div></article>"
         )
-    return f"<{level}>Findings</{level}>" + "".join(blocks)
+    return f"<{level}>Ergebnisse</{level}>" + "".join(blocks)
 
 
 def _claims(result: ParsedResult) -> str:
@@ -189,17 +163,16 @@ def _claims(result: ParsedResult) -> str:
     if structured is None or structured.claims is None:
         return ""
     if not structured.claims:
-        return '<h2>Claims</h2><p class="note">The agent found no checkable claims.</p>'
+        return (
+            '<h2>Aussagen</h2><p class="hint">Der Agent hat keine prüfbaren Aussagen gefunden.</p>'
+        )
     blocks = []
     for c in structured.claims:
-        label = VERDICT_LABELS.get(c.verdict, c.verdict)
         blocks.append(
-            '<div class="finding">'
-            f'<p><span class="verdict v-{escape(c.verdict, quote=True)}">{escape(label)}</span> '
-            f"<strong>{escape(c.claim)}</strong></p>"
-            f"<p>{escape(c.reason)}</p>{_citations(c.citations)}</div>"
+            f'<article class="cl"><div><h3>{escape(c.claim)}</h3><p>{escape(c.reason)}</p>'
+            f"{_citations(c.citations)}</div>{theme.verdict_stamp(c.verdict)}</article>"
         )
-    return "<h2>Claims</h2>" + "".join(blocks)
+    return "<h2>Aussagen</h2>" + "".join(blocks)
 
 
 def _promote(data: ReportInput) -> str:
@@ -209,11 +182,11 @@ def _promote(data: ReportInput) -> str:
     rid = escape(quote(data.run_id, safe=""), quote=True)
     return (
         f'<form class="promote" method="post" action="/runs/{rid}/promote">'
-        '<label>Depth <select name="depth">'
-        '<option value="quick">quick</option>'
-        '<option value="standard" selected>standard</option>'
-        '<option value="deep">deep</option></select></label> '
-        "<button>Promote to Investigation</button></form>"
+        '<label>Tiefe <select name="depth">'
+        '<option value="quick">Schnell</option>'
+        '<option value="standard" selected>Standard</option>'
+        '<option value="deep">Tief</option></select></label> '
+        '<button type="submit">Zur Recherche machen</button></form>'
     )
 
 
@@ -222,8 +195,8 @@ def _promoted_note(data: ReportInput) -> str:
         return ""
     rid = escape(quote(data.promoted_from, safe=""), quote=True)
     return (
-        '<p class="note">Promoted from the Fact-check '
-        f'<a href="/runs/{rid}/">{escape(data.promoted_from)}</a>.</p>'
+        '<p class="meta">Entstanden aus dem Faktencheck '
+        f'<a class="lk" href="/runs/{rid}/">{escape(data.promoted_from)}</a>.</p>'
     )
 
 
@@ -233,41 +206,41 @@ def _relevance(result: ParsedResult, contexts: tuple[str, ...]) -> str:
         return ""
     structured = result.structured
     by_name = {r.context: r for r in structured.relevance} if structured else {}
-    parts = ["<h2>Relevance to your work</h2>"]
+    parts = ["<h2>Bedeutung für deine Arbeit</h2>"]
     for name in contexts:
         entry = by_name.get(name)
         if entry is None and structured is None:
-            text = '<p class="note">Not available, the structured result is malformed.</p>'
+            text = "<p>Nicht verfügbar, das strukturierte Ergebnis ist fehlerhaft.</p>"
         elif entry is None:
-            text = '<p class="note">The agent reported nothing for this Context.</p>'
+            text = "<p>Der Agent hat zu diesem Kontext nichts gemeldet.</p>"
         elif entry.relevant and entry.text:
             text = _md.render(entry.text)
         else:
-            text = '<p class="note">Not relevant</p>'
-        parts.append(f'<section class="context"><h3>{escape(name)}</h3>{text}</section>')
-    return "".join(parts)
+            text = "<p>Nicht relevant</p>"
+        parts.append(f"<h3>{escape(name)}</h3>{text}")
+    return parts[0] + f'<div class="note">{"".join(parts[1:])}</div>'
 
 
 _URL = re.compile(r"https?://[^\s<>\"')\]]+")
 
 
 def _item_section(item: str, attachments: tuple[Attachment, ...]) -> str:
-    parts = ["<h2>Item</h2>"]
+    parts = ["<h2>Eingabe</h2>"]
     if item.strip():
         parts.append(f"<pre>{escape(item)}</pre>")
     urls = list(dict.fromkeys(u.rstrip(".,;:!?") for u in _URL.findall(item)))
     if urls:
         rows = "".join(f"<li>{_safe_link(u, u)}</li>" for u in urls)
-        parts.append(f'<p class="note">URLs</p><ul class="cites">{rows}</ul>')
+        parts.append(f'<p class="meta">Links</p><ul class="plain">{rows}</ul>')
     if attachments:
         rows = []
         for a in attachments:
             href = escape(quote(a.relative_path), quote=True)
             rows.append(
-                f'<li><a href="{href}">{escape(a.name)}</a> '
-                f'<span class="note">{a.size:,} bytes</span></li>'
+                f'<li><a class="lk" href="{href}">{escape(a.name)}</a> '
+                f'<span class="meta">{a.size:,} Bytes</span></li>'
             )
-        parts.append(f'<p class="note">Attachments</p><ul class="cites">{"".join(rows)}</ul>')
+        parts.append(f'<p class="meta">Anhänge</p><ul class="plain">{"".join(rows)}</ul>')
         images = [a for a in attachments if a.is_image]
         if images:
             thumbs = "".join(
@@ -280,6 +253,16 @@ def _item_section(item: str, attachments: tuple[Attachment, ...]) -> str:
     return "<section>" + "".join(parts) + "</section>"
 
 
+def _when(created: str) -> tuple[str, str]:
+    """(short date, date and time) in local time, for the tab and the line above the title."""
+    try:
+        moment = datetime.fromisoformat(created)
+    except (TypeError, ValueError):
+        return "", escape(str(created))
+    moment = (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone()
+    return theme.short_date(moment), theme.long_date(moment)
+
+
 def render_report(data: ReportInput) -> str:
     structured = data.result.structured
     title = structured.title if structured else data.title
@@ -290,30 +273,31 @@ def render_report(data: ReportInput) -> str:
     for note in data.notes:
         notices.append(f'<div class="notice">{escape(note)}</div>')
     if data.error:
-        notices.append(f'<div class="notice bad">Error: {escape(data.error)}</div>')
+        notices.append(f'<div class="notice bad">Fehler: {escape(data.error)}</div>')
     if structured is None:
         problems = "".join(f"<li>{escape(p)}</li>" for p in data.result.problems)
         notices.append(
-            '<div class="notice bad">The structured result is missing or malformed, so this '
-            f"Report shows the agent's raw text instead.<ul>{problems}</ul></div>"
+            '<div class="notice bad">Das strukturierte Ergebnis fehlt oder ist fehlerhaft, '
+            f"deshalb zeigt dieser Bericht den Rohtext des Agenten.<ul>{problems}</ul></div>"
         )
-    summary = f'<p class="summary">{escape(structured.summary)}</p>' if structured else ""
+    summary = f'<p class="lead">{escape(structured.summary)}</p>' if structured else ""
     body = _md.render(data.result.body) if data.result.body else ""
-    body_html = f"<h2>Write-up</h2>{body}" if body else ""
-    meta = f"{data.kind} &middot; {escape(data.depth)} &middot; {escape(data.status)} &middot; "
-    meta += escape(data.created)
-    return (
-        "<!doctype html>\n"
-        '<html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"{HEAD_MARK}<title>{escape(title)}</title><style>{_CSS}</style></head><body><main>"
-        f"<h1>{escape(title)}</h1>"
-        f'<div class="meta">{meta}</div>'
+    body_html = f'<h2>Ausarbeitung</h2><div class="wu">{body}</div>' if body else ""
+    short, long = _when(data.created)
+    kind = theme.KIND_LABELS.get(data.kind, "Recherche")
+    meta = f"{long}, Tiefe: {theme.DEPTH_LABELS.get(data.depth, escape(data.depth))}"
+    inner = (
+        f'<p class="meta">{meta}</p><h1>{escape(title)}</h1>'
         f"{''.join(notices)}{_promoted_note(data)}{summary}{_claims(data.result)}"
         f"{_findings(data.result)}"
         f"{_relevance(data.result, data.contexts)}{body_html}"
         f"{_item_section(data.item, data.attachments)}"
         f"{_promote(data)}"
         f"{FOLLOWUPS_OPEN}{FOLLOWUPS_CLOSE}{FOLLOWUP_BOX}"
-        "</main></body></html>\n"
+    )
+    return theme.document(
+        title,
+        f'<main class="rp">{theme.sheet(f"{kind}, {short}".strip(", "), inner, clip=True)}</main>',
+        head=f"{LOOK_MARK}{HEAD_MARK}",
+        nav=NAV_MARK,
     )

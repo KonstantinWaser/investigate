@@ -128,7 +128,7 @@ def test_claude_login_starts_the_official_command_in_a_window():
 
 def test_claude_login_without_the_cli_starts_nothing():
     fake, actions = _actions(io=FakeIO(claude=None))
-    with pytest.raises(SetupError, match="not installed"):
+    with pytest.raises(SetupError, match="nicht installiert"):
         start_claude_login(actions)
     assert fake.windows == []
 
@@ -144,7 +144,7 @@ def test_ffmpeg_install_without_winget_or_when_present_starts_nothing():
     with pytest.raises(SetupError, match="winget"):
         start_ffmpeg_install(actions)
     fake2, actions2 = _actions(io=FakeIO(tools={"ffmpeg", "winget"}))
-    with pytest.raises(SetupError, match="already"):
+    with pytest.raises(SetupError, match="schon installiert"):
         start_ffmpeg_install(actions2)
     assert fake.windows == [] and fake2.windows == []
 
@@ -154,7 +154,7 @@ def test_browser_login_needs_chrome_and_runs_once_at_a_time(home):
     with pytest.raises(SetupError, match="Chrome"):
         start_browser_login(home, actions)
     _, actions = _actions(login_running=True)
-    with pytest.raises(SetupError, match="profile is in use"):
+    with pytest.raises(SetupError, match="in Benutzung"):
         start_browser_login(home, actions)
     fake, actions = _actions()
     start_browser_login(home, actions)
@@ -232,7 +232,7 @@ def test_a_name_already_listed_for_another_file_is_refused(home, tmp_path):
 
 
 def test_upload_with_no_files_is_an_error(home):
-    with pytest.raises(SetupError, match="Choose"):
+    with pytest.raises(SetupError, match="mindestens eine Datei"):
         add_contexts(home, [], replace=False)
 
 
@@ -320,12 +320,12 @@ def test_page_renders_every_step_without_script_and_with_a_hash_csp(client):
     page = body.decode()
     for title in (
         "Claude Code",
-        "Context files",
-        "Browser profile",
-        "YouTube Inbox",
-        "Instagram Inbox",
-        "Transcription",
-        "Start at login",
+        "Kontext-Dateien",
+        "Browserprofil",
+        "YouTube-Eingang",
+        "Instagram-Eingang",
+        "Transkription",
+        "Start beim Anmelden",
     ):
         assert title in page
     assert "<script" not in page.lower()
@@ -367,7 +367,7 @@ def test_claude_login_button_starts_the_command_and_reloads_the_page(client, fak
 def test_a_start_that_cannot_happen_is_shown_as_an_error(client, fake):
     fake.io.claude = None
     status, _, body = client.post("/setup/claude-login", b"", FORM)
-    assert status == 422 and b"not installed" in body
+    assert status == 422 and b"nicht installiert" in body
     assert fake.windows == []
 
 
@@ -411,7 +411,7 @@ def test_context_upload_over_http_and_confirm_flag(home, client):
     assert (home / "contexts" / "n.md").read_bytes() == b"v1"
     body, headers = _multipart({}, [("files", "n.md", b"v2")])
     status, _, page = client.post("/setup/contexts", body, headers)
-    assert b"already exists" in page
+    assert b"wurde behalten" in page
     assert (home / "contexts" / "n.md").read_bytes() == b"v1"
     body, headers = _multipart({"replace": "on"}, [("files", "n.md", b"v2")])
     client.post("/setup/contexts", body, headers)
@@ -421,7 +421,7 @@ def test_context_upload_over_http_and_confirm_flag(home, client):
 def test_context_upload_with_no_file_chosen_and_oversized_body(client, server):
     body, headers = _multipart({}, [("files", "", b"")])
     status, _, page = client.post("/setup/contexts", body, headers)
-    assert status == 422 and b"Choose" in page
+    assert status == 422 and b"mindestens eine Datei" in page
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
     conn.putrequest("POST", "/setup/contexts")
     conn.putheader("Origin", f"http://127.0.0.1:{server.port}")
@@ -510,8 +510,8 @@ def test_page_does_not_offer_the_login_button_while_one_is_open(client, fake):
     page = client.get("/setup")[2].decode()
     assert "/setup/browser-login" not in page
     status, _, body = client.post("/setup/browser-login", b"", FORM)
-    assert status == 422 and b"profile is in use" in body
-    assert b"Chrome opened" not in body
+    assert status == 422 and b"in Benutzung" in body
+    assert "Chrome hat sich geöffnet".encode() not in body
 
 
 # finding 2: a program is not started again while its window is still open
@@ -522,7 +522,7 @@ def test_claude_login_and_ffmpeg_are_not_started_twice_while_running(client, fak
     for action in ("claude-login", "ffmpeg"):
         assert client.post(f"/setup/{action}", b"", FORM)[0] == 303
         status, _, body = client.post(f"/setup/{action}", b"", FORM)
-        assert status == 422 and b"already running" in body
+        assert status == 422 and b"schon in einem eigenen Fenster" in body
     assert len(fake.windows) == 2
     for proc in fake.procs:
         proc.alive = False
@@ -646,10 +646,10 @@ def test_concurrent_status_requests_run_one_check(home):
 
 def test_a_claude_login_action_bypasses_the_cache(client, fake):
     fake.io.status = (0, '{"loggedIn": false}')
-    assert b"Not logged in" in client.get("/setup")[2]
+    assert b"Nicht angemeldet" in client.get("/setup")[2]
     fake.io.status = (0, '{"loggedIn": true}')
-    assert b"Not logged in" in client.get("/setup")[2]  # cached
-    assert b"Logged in" in client.get("/setup?did=claude-login&t=1")[2]
+    assert b"Nicht angemeldet" in client.get("/setup")[2]  # cached
+    assert b"Angemeldet" in client.get("/setup?did=claude-login&t=1")[2]
 
 
 # review follow-up: reading the status never takes the real profile lock
@@ -678,7 +678,7 @@ def test_page_says_profile_in_use_when_a_run_holds_it_not_login_window(home):
     from investigate.setuppage import setup_page
 
     page = setup_page(SetupStatus(chrome=True, browser_profile_busy=True))
-    assert "browser profile is in use" in page and "login window is open" not in page
+    assert "Browserprofil ist in Benutzung" in page and "Anmeldefenster ist offen" not in page
     assert "/setup/browser-login" not in page
     page = setup_page(SetupStatus(chrome=True, browser_login_running=True))
-    assert "login window is open" in page
+    assert "Anmeldefenster ist offen" in page

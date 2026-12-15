@@ -203,7 +203,7 @@ def _start_once(actions: SetupActions, action: str, argv: list[str]) -> None:
     """Open the program's window unless the one opened for this action is still running."""
     previous = actions.started.get(action)
     if previous is not None and previous.poll() is None:
-        raise SetupError("That is already running in its own window. Finish it there first.")
+        raise SetupError("Das läuft schon in einem eigenen Fenster. Schließe es dort zuerst ab.")
     proc = actions.open_window(argv)
     if proc is not None:
         actions.started[action] = proc
@@ -212,23 +212,29 @@ def _start_once(actions: SetupActions, action: str, argv: list[str]) -> None:
 def start_claude_login(actions: SetupActions) -> None:
     found = actions.io.which("claude")
     if found is None:
-        raise SetupError("Claude Code is not installed. Use the install link first.")
+        raise SetupError("Claude Code ist nicht installiert. Nutze zuerst den Installationslink.")
     _start_once(actions, "claude-login", [found, "auth", "login"])
 
 
 def start_ffmpeg_install(actions: SetupActions) -> None:
     if actions.io.which("ffmpeg") is not None:
-        raise SetupError("ffmpeg is already installed.")
+        raise SetupError("ffmpeg ist schon installiert.")
     winget = actions.io.which("winget")
     if winget is None:
-        raise SetupError("winget was not found on this PC. Use the download link instead.")
+        raise SetupError(
+            "winget wurde auf diesem PC nicht gefunden. Nutze stattdessen den Download-Link."
+        )
     _start_once(actions, "ffmpeg", [winget, *ffmpeg_install_command()[1:]])
 
 
 def start_browser_login(home: Path, actions: SetupActions) -> None:
     if not actions.io.chrome_found():
-        raise SetupError("Google Chrome was not found. Install it with the download link first.")
-    in_use = SetupError("The browser profile is in use (a Run or another login window).")
+        raise SetupError(
+            "Google Chrome wurde nicht gefunden. Installiere es zuerst über den Download-Link."
+        )
+    in_use = SetupError(
+        "Das Browserprofil ist in Benutzung (ein Lauf oder ein anderes Anmeldefenster)."
+    )
     if actions.browser_login_running(home) or not actions.start_browser_login(home):
         raise in_use
 
@@ -258,15 +264,15 @@ def _write_bytes_atomically(path: Path, data: bytes) -> None:
 
 def _context_problem(data: bytes) -> str:
     if not data.strip():
-        return "the file is empty"
+        return "die Datei ist leer"
     if len(data) > MAX_CONTEXT_BYTES:
-        return f"the file is over {MAX_CONTEXT_BYTES // 1024} KB"
+        return f"die Datei ist größer als {MAX_CONTEXT_BYTES // 1024} KB"
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return "the file is not UTF-8 text"
+        return "die Datei ist kein UTF-8-Text"
     if "\x00" in text:
-        return "the file is not text"
+        return "die Datei ist kein Text"
     return ""
 
 
@@ -278,10 +284,10 @@ def _add_one(
         name += ".md"
     problem = _context_problem(data)
     if problem:
-        return UploadOutcome(name, "rejected", f"Not added: {problem}.")
+        return UploadOutcome(name, "rejected", f"Nicht hinzugefügt: {problem}.")
     target = folder / name
     if target.resolve().parent != folder.resolve():  # cannot happen after sanitising; checked
-        return UploadOutcome(name, "rejected", "Not added: the name is not allowed.")
+        return UploadOutcome(name, "rejected", "Nicht hinzugefügt: der Name ist nicht erlaubt.")
     resolved = str(target.resolve())
     context_name = target.stem
     # Windows file names ignore case, so "Work.md" is the entry "work" already has.
@@ -291,21 +297,22 @@ def _add_one(
         return UploadOutcome(
             name,
             "rejected",
-            f"Not added: a Context named {context_name!r} is already listed for another file.",
+            f"Nicht hinzugefügt: Ein Kontext namens {context_name!r} gehört schon zu "
+            "einer anderen Datei.",
         )
     exists = target.exists()
     if exists and not replace:
         return UploadOutcome(
             name,
             "kept",
-            f"{name} already exists in the contexts folder and was kept. "
-            "Tick 'Replace files that already exist' to overwrite it.",
+            f"{name} gibt es im Ordner der Kontexte schon und wurde behalten. "
+            "Setze den Haken bei „Vorhandene Dateien ersetzen“, um sie zu überschreiben.",
         )
     folder.mkdir(parents=True, exist_ok=True)
     try:
         _write_bytes_atomically(target, data)
     except OSError as exc:
-        return UploadOutcome(name, "rejected", f"Not added: {exc}")
+        return UploadOutcome(name, "rejected", f"Nicht hinzugefügt: {exc}")
     if key not in listed:
         try:
             _add_context(home, context_name, Path(resolved))
@@ -313,9 +320,9 @@ def _add_one(
             if not exists:
                 with contextlib.suppress(OSError):
                     target.unlink()
-            return UploadOutcome(name, "rejected", f"Not added: {exc}")
+            return UploadOutcome(name, "rejected", f"Nicht hinzugefügt: {exc}")
     return UploadOutcome(
-        name, "replaced" if exists else "added", f"{'Replaced' if exists else 'Added'} {name}."
+        name, "replaced" if exists else "added", f"{name} {'ersetzt' if exists else 'hinzugefügt'}."
     )
 
 
@@ -324,9 +331,9 @@ def add_contexts(
 ) -> list[UploadOutcome]:
     """Copy uploaded files into `<data folder>/contexts/` and list them in the config."""
     if not uploads:
-        raise SetupError("Choose at least one file.")
+        raise SetupError("Wähle mindestens eine Datei.")
     if len(uploads) > MAX_CONTEXT_FILES:
-        raise SetupError(f"At most {MAX_CONTEXT_FILES} files at a time.")
+        raise SetupError(f"Höchstens {MAX_CONTEXT_FILES} Dateien auf einmal.")
     try:
         config = load_config(home)
     except ConfigError as exc:
@@ -382,7 +389,7 @@ def _edit(home: Path, edit: Callable, check: Callable | None = None) -> Config:
         prefix = f"{config_path(home)}: "
         raise SetupError(message.removeprefix(prefix)) from exc
     except OSError as exc:
-        raise SetupError(f"Could not write the config: {exc}") from exc
+        raise SetupError(f"Die Konfiguration ließ sich nicht schreiben: {exc}") from exc
 
 
 def set_start_at_login(home: Path, on: bool) -> Config:

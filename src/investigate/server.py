@@ -37,6 +37,7 @@ from investigate.config import Config, ConfigError, Depth, load_config, validate
 from investigate.factcheck import KIND as FACT_CHECK
 from investigate.followup import FollowupError, FollowupManager
 from investigate.inbox import active_notices
+from investigate.restyle import restyle
 from investigate.runner import Runner
 from investigate.runqueue import QueueClosed, RunQueue
 from investigate.service import KIND, execute_run, fail_run, reserve_run
@@ -247,6 +248,7 @@ class HistoryServer:
     def start(self) -> None:
         if self._httpd is not None:
             return
+        restyle(self.home)  # old Reports get the current look before anything is served
         handler = type("Handler", (_Handler,), {"app": self})
         server_cls = ThreadingHTTPServer
         if ":" in self.host:
@@ -651,6 +653,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self.app.active_ids(),
                 len(entries),
                 notices,
+                everything=entries,
+                limits=self._depth_limits(),
             )
             self._send(
                 HTTPStatus.OK,
@@ -666,9 +670,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._setup_get(parse_qs(url.query))
             return
         if url.path == "/capture":
+            wanted = parse_qs(url.query).get("depth", [""])[0]
             self._send(
                 HTTPStatus.OK,
-                capture_page().encode(),
+                capture_page(wanted).encode(),
                 "text/html; charset=utf-8",
                 {"Content-Security-Policy": capture_csp()},
             )
@@ -695,7 +700,7 @@ class _Handler(BaseHTTPRequestHandler):
             # No scripts at all: progress is a meta refresh, the ask box a plain form post.
             policy = (
                 "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
-                "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+                "font-src data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
             )
             self._send(
                 HTTPStatus.OK,
@@ -817,6 +822,14 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 self._json(HTTPStatus.ACCEPTED, {"id": run_id})
 
+    def _depth_limits(self) -> dict[str, int]:
+        """Minutes each Depth may run, for the overview's progress bars; empty on a bad config."""
+        try:
+            config = load_config(self.app.home)
+        except ConfigError:
+            return {}
+        return {d.value: int(s.timeout_minutes) for d, s in config.depths.items()}
+
     def _settings_html(self, status: int, page: str) -> None:
         self._send(
             status,
@@ -831,7 +844,11 @@ class _Handler(BaseHTTPRequestHandler):
         except ConfigError as exc:
             self._settings_html(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                settings_page(state_from_raw({}), {}, problem=f"Settings cannot open: {exc}"),
+                settings_page(
+                    state_from_raw({}),
+                    {},
+                    problem=f"Die Einstellungen lassen sich nicht öffnen: {exc}",
+                ),
             )
             return
         errors = validate_raw(raw, self.app.home)[1]
@@ -847,7 +864,9 @@ class _Handler(BaseHTTPRequestHandler):
         except (ConfigError, OSError) as exc:
             self._settings_html(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                settings_page(state_from_form(form), {}, problem=f"Nothing was saved: {exc}"),
+                settings_page(
+                    state_from_form(form), {}, problem=f"Nichts wurde gespeichert: {exc}"
+                ),
             )
             return
         if result.config is None:
@@ -918,7 +937,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._setup_error(str(exc))
             return
         except OSError as exc:
-            self._setup_error(f"Could not do that: {exc}")
+            self._setup_error(f"Das ging nicht: {exc}")
             return
         self._redirect(f"/setup?did={action}")
 

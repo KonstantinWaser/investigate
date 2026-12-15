@@ -10,6 +10,7 @@ import base64
 import hashlib
 from html import escape
 
+from investigate import theme
 from investigate.settings import (
     CONTEXT_BLANK_ROWS,
     CONTEXTS_KEY,
@@ -19,24 +20,7 @@ from investigate.settings import (
 )
 from investigate.webpages import _CSS
 
-_CSS_EXTRA = """\
-form.settings{max-width:44rem}
-fieldset{border:1px solid var(--line);border-radius:.4rem;margin:0 0 1.2rem;padding:.6rem 1rem}
-legend{font-weight:600;padding:0 .4rem}
-.intro{color:var(--muted);font-size:.85rem;margin:0 0 .6rem}
-.field{display:grid;grid-template-columns:14rem 1fr;gap:.2rem .8rem;align-items:center;\
-margin:.5rem 0}
-.field label{font-weight:500}
-.field .help,.field .err{grid-column:2;font-size:.82rem;margin:0}
-.help{color:var(--muted)}
-.err{color:#b3261e}
-.field.bad input,.field.bad select{border-color:#b3261e}
-.ctx{display:grid;grid-template-columns:10rem 1fr;gap:.4rem;margin:.3rem 0}
-.banner{padding:.6rem 1rem;border-radius:.4rem;margin:0 0 1rem;background:var(--card)}
-.banner.bad{border:1px solid #b3261e;color:#b3261e}
-.banner.ok{border:1px solid var(--line)}
-@media(max-width:36rem){.field{grid-template-columns:1fr}.field .help,.field .err{grid-column:1}}
-"""
+_CSS_EXTRA = ""  # the look in `theme` covers every control on this page
 
 
 def _hash(text: str) -> str:
@@ -46,8 +30,8 @@ def _hash(text: str) -> str:
 def settings_csp() -> str:
     """No script at all; this page's style by hash; the form posts to ourselves; no framing."""
     return (
-        f"default-src 'none'; style-src {_hash(_CSS + _CSS_EXTRA)}; form-action 'self'; "
-        "frame-ancestors 'none'; base-uri 'none'"
+        f"default-src 'none'; style-src {_hash(_CSS + _CSS_EXTRA)}; font-src data:; "
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
 
 
@@ -84,18 +68,18 @@ def _contexts(state: FormState, error: str | None) -> str:
     rows = list(state.contexts) + [("", "")] * CONTEXT_BLANK_ROWS
     inputs = "".join(
         '<div class="ctx">'
-        f'<input type="text" name="ctx_name_{i}" aria-label="Context name" placeholder="name" '
+        f'<input type="text" name="ctx_name_{i}" aria-label="Name des Kontexts" placeholder="Name" '
         f'value="{escape(name, quote=True)}">'
-        f'<input type="text" name="ctx_path_{i}" aria-label="Context file path" '
-        f'placeholder="path to a Markdown file" value="{escape(path, quote=True)}"></div>'
+        f'<input type="text" name="ctx_path_{i}" aria-label="Pfad der Kontext-Datei" '
+        f'placeholder="Pfad zu einer Markdown-Datei" value="{escape(path, quote=True)}"></div>'
         for i, (name, path) in enumerate(rows)
     )
     err_html = f'<p class="err" role="alert">{escape(error)}</p>' if error else ""
     return (
-        "<fieldset><legend>Contexts</legend>"
-        '<p class="intro">Markdown files describing what you work on. Reports relate their '
-        "findings to each one. Clear a row to remove it; relative paths count from the data "
-        "folder.</p>"
+        "<fieldset><legend>Kontexte</legend>"
+        '<p class="intro">Markdown-Dateien, die beschreiben, woran du arbeitest. Berichte '
+        "beziehen ihre Ergebnisse auf jede davon. Leere eine Zeile, um sie zu entfernen; "
+        "relative Pfade gelten ab dem Datenordner.</p>"
         f"{inputs}{err_html}</fieldset>"
     )
 
@@ -113,11 +97,13 @@ def settings_page(
         banner = f'<div class="banner bad" role="alert">{escape(problem)}</div>'
     elif errors:
         banner = (
-            '<div class="banner bad" role="alert">Not saved. Fix the '
-            f"{len(errors)} marked setting{'s' if len(errors) != 1 else ''} below.</div>"
+            '<div class="banner bad" role="alert">Nicht gespeichert. Bitte korrigiere die '
+            "markierten Einstellungen unten.</div>"
         )
     elif saved:
-        banner = '<div class="banner ok" role="status">Saved. Changes apply now.</div>'
+        banner = (
+            '<div class="banner ok" role="status">Gespeichert. Die Änderungen gelten jetzt.</div>'
+        )
     else:
         banner = ""
     shown = set()
@@ -137,13 +123,15 @@ def settings_page(
         for k, v in errors.items()
         if k not in shown
     )
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>Settings</title><style>{_CSS}{_CSS_EXTRA}</style></head><body><main>"
-        '<h1>Settings</h1><p><a href="/">History</a></p>'
-        f"{banner}"
+    inner = (
+        f"<h1>Einstellungen</h1>{banner}"
         '<form class="settings" method="post" action="/settings">'
         f"{''.join(sections)}{contexts}{stray}"
-        '<button type="submit">Save</button></form></main></body></html>'
+        '<button type="submit">Speichern</button></form>'
+    )
+    return theme.document(
+        "Einstellungen",
+        f'<main class="rp">{theme.sheet("Einstellungen", inner)}</main>',
+        extra_css=_CSS_EXTRA,
+        nav=theme.chrome("settings"),
     )
