@@ -49,6 +49,19 @@ def slugify(item: str, limit: int = 40) -> str:
     return slug or "item"
 
 
+def overview_facts(structured) -> dict:
+    """What the overview shows of a finished Run: the summary, the number of findings (claims
+    for a Fact-check) and the Citations under them. Empty for a Run with no valid result."""
+    if structured is None:
+        return {}
+    items = structured.claims if structured.claims is not None else structured.findings
+    return {
+        "summary": structured.summary,
+        "findings": len(items),
+        "citations": sum(len(i.citations) for i in items),
+    }
+
+
 def _item_title(item: str) -> str:
     first = next((line.strip() for line in item.splitlines() if line.strip()), "Untitled")
     return first if len(first) <= 80 else first[:77] + "..."
@@ -216,7 +229,11 @@ def _execute_run(
     session_id = str(uuid.uuid4())
 
     def entry(
-        status: str, title: str, sid: str | None, verdicts: dict[str, int] | None = None
+        status: str,
+        title: str,
+        sid: str | None,
+        verdicts: dict[str, int] | None = None,
+        facts: dict | None = None,
     ) -> history.HistoryEntry:
         # A Follow-up fallback Run is linked when it is reserved; keep that link on every rewrite.
         prior = next((e for e in history.load_entries(home) if e.id == run_id), None)
@@ -232,6 +249,7 @@ def _execute_run(
             verdicts,
             followup_of=link,
             promoted_from=promoted_from,
+            **(facts or {}),
         )
 
     # Recovery after a hard kill tells a dead Run from a live one by this pid.
@@ -348,5 +366,6 @@ def _execute_run(
         encoding="utf-8",
     )
     verdicts = parsed.structured.verdict_counts() if parsed.structured else None
-    history.upsert(home, entry(status, title, sid, verdicts))
+    facts = overview_facts(parsed.structured)
+    history.upsert(home, entry(status, title, sid, verdicts, facts))
     return RunResult(run_id, folder, status, report_path, title, sid)

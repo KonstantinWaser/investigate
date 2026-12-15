@@ -10,20 +10,13 @@ from __future__ import annotations
 import base64
 import hashlib
 
+from investigate import theme
 from investigate.webpages import _CSS
 
 _CSS_EXTRA = """\
-body{margin:0;padding:.75rem;height:100vh;box-sizing:border-box;display:flex;\
-flex-direction:column;gap:.5rem}
-#box{flex:1;min-height:4rem;resize:none;padding:.5rem;border:2px solid var(--line);\
-border-radius:.4rem;background:var(--card);color:var(--fg);font:inherit}
-#box.over{border-color:var(--link)}
-#files{margin:0;padding:0;list-style:none;font-size:.85rem;color:var(--muted);\
-max-height:5rem;overflow:auto}
-#files button{border:0;background:none;color:var(--link);cursor:pointer;padding:0 .3rem}
-.row{display:flex;gap:.5rem;align-items:center}
-.row .grow{flex:1;color:var(--muted);font-size:.85rem}
-#msg{color:#b3261e;font-size:.85rem;min-height:1.2em}
+.cp .depthpick{display:flex;gap:8px;align-items:center;font:700 15px/1.2 "Courier Prime",monospace}
+.cp .depthpick select{font-weight:700}
+.ft .grow{white-space:nowrap;flex:1;color:var(--mu);font:400 13.5px/1.4 "Courier Prime",monospace}
 """
 
 _JS = """\
@@ -111,24 +104,31 @@ def capture_csp() -> str:
     """Allows exactly this page's script and style, posting to ourselves, and no framing."""
     return (
         f"default-src 'none'; script-src {_hash(_JS)}; style-src {_hash(_CSS + _CSS_EXTRA)}; "
-        "connect-src 'self'; img-src blob:; form-action 'self'; frame-ancestors 'none'; "
-        "base-uri 'none'"
+        "font-src data:; connect-src 'self'; img-src blob:; form-action 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'"
     )
 
 
-def capture_page() -> str:
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>Investigate</title><style>{_CSS}{_CSS_EXTRA}</style></head><body>"
-        '<textarea id="box" placeholder="Type, paste text, links or images, or drop files here"'
-        " autofocus></textarea>"
-        '<ul id="files"></ul><div id="msg"></div>'
-        '<div class="row"><label>Depth <select id="depth">'
-        '<option value="quick">Quick</option>'
-        '<option value="standard" selected>Standard</option>'
-        '<option value="deep">Deep</option></select></label>'
+def capture_page(depth: str = "") -> str:
+    """`depth` is the Depth to preselect (quick, standard or deep); anything else means standard."""
+    chosen = depth if depth in theme.DEPTH_MINUTES else "standard"
+    options = "".join(
+        f'<option value="{d}"{" selected" if d == chosen else ""}>{d.capitalize()}, '
+        f"{m} min</option>"
+        for d, m in theme.DEPTH_MINUTES.items()
+    )
+    body = (
+        '<main class="cp"><div class="card"><h1>New investigation</h1>'
+        '<textarea id="box" aria-label="Item" placeholder="Type, paste text, links or images, '
+        'or drop files here" autofocus></textarea>'
+        '<ul id="files"></ul>'
+        '<div class="ft"><div class="msg" id="msg" role="status" aria-live="polite"></div>'
+        '<label class="depthpick">Depth <select id="depth" aria-label="Depth">'
+        f"{options}</select></label>"
         '<span class="grow">Ctrl+Enter to submit</span>'
-        '<button id="go" type="button">Submit</button></div>'
-        f"<script>{_JS}</script></body></html>"
+        '<button id="go" type="button" class="btn">Submit</button></div></div></main>'
+        f"<script>{_JS}</script>"
+    )
+    return theme.document(
+        "New investigation", body, extra_css=_CSS_EXTRA, nav=theme.chrome("capture")
     )

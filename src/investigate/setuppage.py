@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from html import escape
 
+from investigate import theme
 from investigate.settingspage import _hash
 from investigate.setup import CHROME_URL, CLAUDE_INSTALL_URL, FFMPEG_URL
 from investigate.setupweb import MAX_CONTEXT_BYTES, SetupStatus, UploadOutcome
@@ -30,31 +31,14 @@ NOTICES = {
     "browser-flag": "Saved.",
 }
 
-_CSS_EXTRA = """\
-main{max-width:46rem}
-.step{border:1px solid var(--line);border-radius:.5rem;margin:0 0 1rem;padding:.8rem 1rem}
-.step h2{font-size:1.05rem;margin:0 0 .3rem;display:flex;gap:.6rem;align-items:center}
-.pill{font-size:.75rem;font-weight:600;border-radius:1rem;padding:.05rem .6rem;\
-border:1px solid var(--line)}
-.pill.ok{border-color:#1b7f3b;color:#1b7f3b}
-.pill.todo{border-color:var(--run);color:var(--run)}
-.step p{margin:.3rem 0}
-.help{color:var(--muted);font-size:.85rem}
-.step form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0 0}
-.step label{display:flex;gap:.4rem;align-items:center}
-.banner{padding:.6rem 1rem;border-radius:.4rem;margin:0 0 1rem;background:var(--card)}
-.banner.bad{border:1px solid #b3261e;color:#b3261e}
-.banner.ok{border:1px solid var(--line)}
-ul.files{margin:.3rem 0;padding-left:1.2rem}
-code{background:var(--card);padding:0 .25rem;border-radius:.2rem}
-"""
+_CSS_EXTRA = ""  # the look in `theme` covers every control on this page
 
 
 def setup_csp() -> str:
     """No script at all; this page's style by hash; forms post to ourselves; no framing."""
     return (
-        f"default-src 'none'; style-src {_hash(_CSS + _CSS_EXTRA)}; form-action 'self'; "
-        "frame-ancestors 'none'; base-uri 'none'"
+        f"default-src 'none'; style-src {_hash(_CSS + _CSS_EXTRA)}; font-src data:; "
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
 
 
@@ -273,10 +257,11 @@ def setup_page(
             _autostart(status),
         ]
     refresh = _refresh(status, did, tick)
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"{refresh}<title>Setup</title><style>{_CSS}{_CSS_EXTRA}</style></head><body><main>"
-        '<h1>Setup</h1><p><a href="/">History</a> | <a href="/settings">Settings</a></p>'
-        f"{banner}{''.join(steps)}</main></body></html>"
+    inner = f"<h1>Setup</h1>{banner}{''.join(steps)}"
+    return theme.document(
+        "Setup",
+        f'<main class="rp">{theme.sheet("Setup", inner)}</main>',
+        head=refresh,
+        extra_css=_CSS_EXTRA,
+        nav=theme.chrome("setup"),
     )

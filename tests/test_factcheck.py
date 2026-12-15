@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime
 
 from investigate import history
@@ -118,9 +119,13 @@ def test_report_renders_badges_reasons_citations_and_escapes():
             run_id="r1",
         )
     )
-    assert 'class="verdict v-confirmed">Confirmed<' in html
-    assert 'class="verdict v-wrong">Wrong<' in html
-    assert 'class="verdict v-partly_true">Partly true<' in html
+    # Each Verdict is an icon and its word, never color alone.
+    for verdict, word in (
+        ("confirmed", "Confirmed"),
+        ("wrong", "Wrong"),
+        ("partly_true", "Partly true"),
+    ):
+        assert re.search(rf'class="stamp v-{verdict}"><svg[^>]*>.*?</svg>{word}</span>', html)
     assert "Guidelines say so." in html
     assert 'href="https://example.com/g"' in html
     assert "<script>" not in html and "&lt;script&gt;" in html

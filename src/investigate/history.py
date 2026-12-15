@@ -36,6 +36,9 @@ class HistoryEntry:
     verdicts: dict[str, int] | None = None  # Fact-checks: count per Verdict, else None
     followup_of: str | None = None  # id of the Run this one continues as a new Run
     promoted_from: str | None = None  # an Investigation promoted from this Fact-check's id
+    summary: str = ""  # the Report's summary, for the overview
+    findings: int = 0  # findings in an Investigation, claims in a Fact-check
+    citations: int = 0  # Citations across them
     extra: dict = field(default_factory=dict)  # keys written by a newer version, kept on rewrite
 
 

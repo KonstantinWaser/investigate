@@ -6,42 +6,15 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from html import escape
+from urllib.parse import quote
 
+from investigate import theme
 from investigate.history import HistoryEntry
 
 KIND_LABELS = {"investigation": "Investigation", "fact-check": "Fact-check"}
-VERDICT_LABELS = {
-    "confirmed": "Confirmed",
-    "partly_true": "Partly true",
-    "outdated": "Outdated",
-    "unverified": "Unverified",
-    "wrong": "Wrong",
-}
+VERDICT_LABELS = theme.VERDICT_LABELS
 
-_CSS = """\
-:root{color-scheme:light dark;--bg:#fff;--fg:#1c1e21;--muted:#5f6670;--line:#d9dde3;\
---card:#f6f7f9;--link:#1459b3;--run:#8a5a00}
-@media(prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#e6e8eb;--muted:#9aa3ad;\
---line:#2f343b;--card:#1d2024;--link:#7db3ff;--run:#f0c060}}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
-main{max-width:64rem;margin:0 auto;padding:1.5rem 1rem 4rem}
-h1{font-size:1.5rem;margin:0 0 1rem}
-a{color:var(--link)}
-form.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
-input,select,button{font:inherit;padding:.3rem .5rem}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--line);\
-vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:.8rem;text-transform:uppercase}
-.running{color:var(--run);font-weight:600}
-.queued{color:var(--muted);font-style:italic}
-.muted{color:var(--muted)}
-.empty{padding:2rem;text-align:center;color:var(--muted);background:var(--card);\
-border-radius:.5rem}
-td form{margin:0}
-.notice{padding:.75rem 1rem;border-radius:.5rem;margin:0 0 1rem;background:var(--card);\
-border:1px solid var(--run)}
-"""
+_CSS = theme.style()
 
 
 @dataclass(frozen=True)
@@ -92,6 +65,9 @@ def _clean(e: HistoryEntry) -> HistoryEntry:
         title=str(e.title),
         created=created,
         verdicts=verdicts,
+        summary=e.summary if isinstance(e.summary, str) else "",
+        findings=e.findings if isinstance(e.findings, int) else 0,
+        citations=e.citations if isinstance(e.citations, int) else 0,
     )
 
 
@@ -123,42 +99,172 @@ def _options(choices: dict[str, str], selected: str, blank: str) -> str:
     return "".join(rows)
 
 
-def _verdict_cell(e: HistoryEntry) -> str:
-    if not e.verdicts:
-        return ""
-    parts = [
-        f"{n} {escape(VERDICT_LABELS.get(v, v))}"
-        for v, n in e.verdicts.items()
+_FINISHED = ("completed", "partial", "failed")
+
+
+def _moment(created: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(created)
+    except (TypeError, ValueError):
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone()
+
+
+def _short_date(created: str) -> str:
+    moment = _moment(created)
+    return f"{moment:%b} {moment.day}" if moment else ""
+
+
+def _long_date(created: str) -> str:
+    moment = _moment(created)
+    return f"{moment:%A} {moment:%H:%M}" if moment else ""
+
+
+def _counts(e: HistoryEntry) -> str:
+    """Verdict counts for a Fact-check, each with its icon and word."""
+    parts = "".join(
+        f'<span class="{theme.verdict_class(v)}">{theme.verdict_icon(v)}'
+        f"{n} {escape(VERDICT_LABELS.get(v, v).lower())}</span>"
+        for v, n in (e.verdicts or {}).items()
         if isinstance(n, int)
-    ]
-    return ", ".join(parts)
-
-
-def _row(e: HistoryEntry, active: Collection[str]) -> str:
-    rid = escape(e.id, quote=True)
-    status = (
-        f'<span class="{e.status}">{e.status}</span>'
-        if e.status in ("running", "queued")
-        else escape(e.status)
     )
+    return f'<div class="ct">{parts}</div>' if parts else ""
+
+
+def _facts(e: HistoryEntry) -> str:
+    """Plain words for what a Run found; empty for a Run with no result."""
+    if e.verdicts:
+        return ", ".join(
+            f"{n} {VERDICT_LABELS.get(v, v).lower()}"
+            for v, n in e.verdicts.items()
+            if isinstance(n, int)
+        )
+    if e.findings:
+        noun = "claims" if e.kind == "fact-check" else "findings"
+        return f"{e.findings} {noun}, {e.citations} Citations"
+    return ""
+
+
+def _state_mark(e: HistoryEntry) -> str:
+    if e.status in ("failed", "partial"):
+        return f'<span class="st {e.status}">{e.status.capitalize()}</span>'
+    return ""
+
+
+def _summary(e: HistoryEntry) -> str:
+    if e.summary:
+        return escape(e.summary)
+    if e.status == "failed":
+        return "This Run failed. Its Report says why."
+    if e.status == "partial":
+        return "Stopped at its time limit. The Report holds what was written by then."
+    return ""
+
+
+def _href(e: HistoryEntry) -> str:
+    return f"/runs/{escape(quote(e.id, safe=''), quote=True)}/"
+
+
+def _latest(e: HistoryEntry) -> str:
+    kind = escape(KIND_LABELS.get(e.kind, e.kind))
+    slip = "".join(
+        f"<span>{escape(text)}</span>" for text in (_facts(e), f"{e.depth} Depth") if text
+    )
+    counts = _counts(e)
+    return (
+        f'<div class="fold big"><span class="tab">{kind}, {escape(_short_date(e.created))}</span>'
+        f'<a class="bk" href="{_href(e)}"><span class="under"></span><div class="sheet">'
+        f'{theme.CLIP}<p class="meta">Latest Report, {escape(_long_date(e.created))}</p>'
+        f'<h2>{escape(e.title)}</h2><p class="s">{_state_mark(e)}{_summary(e)}</p>'
+        f'{counts}<div class="slip">{slip}</div></div></a></div>'
+    )
+
+
+def _folder(e: HistoryEntry) -> str:
+    kind = escape(KIND_LABELS.get(e.kind, e.kind))
+    meta = _counts(e) or (f'<p class="meta">{escape(_facts(e))}</p>' if _facts(e) else "")
+    return (
+        f'<div class="fold"><span class="tab">{kind}</span><a class="bk" href="{_href(e)}">'
+        f'<div class="sheet"><h3>{escape(e.title)}</h3>'
+        f'<p class="clamp">{_state_mark(e)}{_summary(e)}</p>{meta}</div></a></div>'
+    )
+
+
+def _working(
+    e: HistoryEntry, limits: dict[str, int], now: datetime, active: Collection[str]
+) -> str:
+    """A running or queued Run as a card with its progress against the Depth's time limit."""
+    if e.status == "queued":
+        return (
+            f'<div class="card"><p class="meta">Queued, {escape(e.depth)}</p>'
+            f"<h3>{escape(e.title)}</h3></div>"
+        )
+    started = _moment(e.created)
+    limit = limits.get(e.depth)
+    minutes = max(0, int((now - started).total_seconds() // 60)) if started else 0
+    if limit:
+        pct = min(100, int(100 * minutes / limit))
+        bar = (
+            f'<div class="bar" role="img" aria-label="{minutes} of {limit} minutes">'
+            f'<i style="width:{pct}%"></i></div>'
+        )
+        text = f"{minutes} of {limit} minutes"
+    else:
+        bar, text = "", f"{minutes} minutes so far"
+    return (
+        f'<div class="card"><p class="meta">Running now, {escape(e.depth)}</p>'
+        f'<h3>{escape(e.title)}</h3>{bar}<p class="meta">{text}</p></div>'
+    )
+
+
+def _drawer_row(e: HistoryEntry, active: Collection[str]) -> str:
+    rid = escape(e.id, quote=True)
+    kind = escape(KIND_LABELS.get(e.kind, e.kind))
+    if e.status in ("running", "queued"):
+        state = f'<span class="busy">{e.status.capitalize()}</span>'
+    else:
+        state = _state_mark(e)
     if e.id in active:
-        action = '<span class="muted">in progress</span>'
+        action = '<span class="meta busy">in progress</span>'
     else:
         action = (
-            f'<form method="post" action="/runs/{rid}/delete" '
-            f"onsubmit=\"return confirm('Delete this Run and its folder?')\">"
-            "<button>Delete</button></form>"
+            f'<form method="post" action="/runs/{escape(quote(e.id, safe=""), quote=True)}/delete" '
+            "onsubmit=\"return confirm('Delete this Run and its folder?')\">"
+            f'<button type="submit" aria-label="Delete {rid}">Delete</button></form>'
         )
+    facts = escape(_facts(e))
     return (
-        "<tr>"
-        f'<td><a href="/runs/{rid}/">{escape(e.title)}</a></td>'
-        f"<td>{escape(KIND_LABELS.get(e.kind, e.kind))}</td>"
-        f"<td>{escape(e.depth)}</td>"
-        f"<td>{status}</td>"
-        f"<td>{escape(local_minute(e.created))}</td>"
-        f"<td>{_verdict_cell(e)}</td>"
-        f"<td>{action}</td>"
-        "</tr>"
+        f'<div class="fl">'
+        f'<span class="t">{escape(_short_date(e.created) or "Run")}</span><div class="b">'
+        f'<a href="{_href(e)}">{state}{escape(e.title)}</a>'
+        f'<i class="f">{kind}, {escape(e.depth)}'
+        f"{', ' + facts if facts else ''}</i>{action}</div></div>"
+    )
+
+
+def _filter_form(f: Filters) -> str:
+    kinds = _options(KIND_LABELS, f.kind, "Any kind")
+    verdicts = _options(VERDICT_LABELS, f.verdict, "Any Verdict")
+    return (
+        '<form class="filters" method="get" action="/">'
+        '<input type="search" name="q" placeholder="Search titles" aria-label="Search titles" '
+        f'value="{escape(f.q, quote=True)}">'
+        f'<select name="kind" aria-label="Kind">{kinds}</select>'
+        f'<select name="verdict" aria-label="Verdict">{verdicts}</select>'
+        f'<input type="date" name="since" value="{escape(f.since, quote=True)}" title="From" '
+        'aria-label="From">'
+        f'<input type="date" name="until" value="{escape(f.until, quote=True)}" title="To" '
+        'aria-label="To">'
+        '<button type="submit">Filter</button> <a href="/">Reset</a></form>'
+    )
+
+
+def _start_card() -> str:
+    return (
+        '<div><a href="/capture" class="card blank"><span class="ttl">'
+        f"{theme._PLUS} New investigation</span>"
+        '<p class="ph">Paste a link, text or file</p><p class="ph last">&nbsp;</p>'
+        f'</a><div class="dep">{theme.depth_buttons()}</div></div>'
     )
 
 
@@ -168,38 +274,56 @@ def history_page(
     active: Collection[str],
     total: int,
     notices: Sequence[str] = (),
+    *,
+    everything: Sequence[HistoryEntry] | None = None,
+    limits: dict[str, int] | None = None,
+    now: datetime | None = None,
 ) -> str:
+    """The overview. `entries` are the Runs that pass the filters (the All Runs drawer);
+    `everything` is every Run, for the latest Report, what is running and the recent ones."""
+    pool = sorted(
+        (_clean(e) for e in (entries if everything is None else everything)),
+        key=lambda e: e.created,
+        reverse=True,
+    )
     banner = "".join(f'<div class="notice">{escape(str(n))}</div>' for n in notices)
     refresh = (
         '<meta http-equiv="refresh" content="5">'
-        if any(e.status in ("running", "queued") for e in entries)
+        if any(e.status in ("running", "queued") for e in pool)
         else ""
     )
-    if entries:
-        body = (
-            "<table><thead><tr><th>Title</th><th>Kind</th><th>Depth</th><th>Status</th>"
-            "<th>Date</th><th>Verdicts</th><th></th></tr></thead><tbody>"
-            + "".join(_row(e, active) for e in entries)
-            + "</tbody></table>"
+    reports = [e for e in pool if e.status in ("completed", "partial")]
+    latest = reports[0] if reports else None
+    recent = [e for e in pool if e.status in _FINISHED and e is not latest][:3]
+    working = [e for e in pool if e.status in ("running", "queued")]
+    now = now or datetime.now(UTC)
+    tray = _start_card() + "".join(_working(e, limits or {}, now, active) for e in working)
+    if latest:
+        top = (
+            f'<section class="desk">{_latest(latest)}<div class="tray first">{tray}</div></section>'
         )
-    elif total:
-        body = '<div class="empty">No Run matches these filters.</div>'
+    elif not pool:
+        top = (
+            '<section class="empty"><h2>No Runs yet</h2>'
+            "<p>Press New investigation, or pick a Depth below. A finished Report appears here.</p>"
+            f'<div class="tray first">{tray}</div></section>'
+        )
     else:
-        body = '<div class="empty">No Runs yet.</div>'
-    kinds = _options(KIND_LABELS, f.kind, "Any kind")
-    verdicts = _options(VERDICT_LABELS, f.verdict, "Any Verdict")
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>History</title>{refresh}<style>{_CSS}</style></head><body><main>"
-        f"<h1>History</h1>{banner}"
-        '<form class="filters" method="get" action="/">'
-        '<input type="search" name="q" placeholder="Search titles" '
-        f'value="{escape(f.q, quote=True)}">'
-        f'<select name="kind">{kinds}</select>'
-        f'<select name="verdict">{verdicts}</select>'
-        f'<input type="date" name="since" value="{escape(f.since, quote=True)}" title="From">'
-        f'<input type="date" name="until" value="{escape(f.until, quote=True)}" title="To">'
-        '<button>Filter</button> <a href="/">Reset</a></form>'
-        f"{body}</main></body></html>"
+        top = f'<section class="empty"><div class="tray">{tray}</div></section>'
+    three = (
+        f'<section class="three">{"".join(_folder(e) for e in recent)}</section>' if recent else ""
+    )
+    if entries:
+        rows = "".join(_drawer_row(e, active) for e in entries)
+    elif total:
+        rows = '<p class="none">No Run matches these filters.</p>'
+    else:
+        rows = '<p class="none">No Runs yet.</p>'
+    drawer = (
+        f'<section class="drawer" id="runs"><div class="dh"><h2>All Runs</h2>'
+        f"{_filter_form(f)}</div>{rows}</section>"
+    )
+    body = f'<div class="notes">{banner}</div>' if banner else ""
+    return theme.document(
+        "Investigate", f"{body}{top}{three}{drawer}", head=refresh, nav=theme.chrome("overview")
     )

@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import threading
 import traceback
 import uuid
@@ -38,11 +39,14 @@ from investigate.report import (
     FOLLOWUPS_CLOSE,
     FOLLOWUPS_OPEN,
     HEAD_MARK,
+    LOOK_MARK,
+    NAV_MARK,
     render_followups,
 )
 from investigate.result import SCHEMA_EXAMPLE, parse_result
 from investigate.runner import Runner, RunnerOutcome, RunRequest
 from investigate.runqueue import QueueClosed, RunQueue
+from investigate.theme import chrome
 
 FOLLOWUPS_FILE = "followups.json"
 MAX_QUESTION_CHARS = 10_000
@@ -59,7 +63,7 @@ class FollowupError(ValueError):
         self.status = status
 
 
-def _write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     tmp.write_text(text, encoding="utf-8")
     for attempt in range(50):  # a reader can hold the file open for a moment on Windows
@@ -92,6 +96,8 @@ def _read_json(path: Path) -> dict:
 def _with_markers(html: str) -> str:
     """Older Reports have no markers; add them: the head marker before `</head>` (or at the top
     without a head), the Follow-up and box markers before the end of `<main>`."""
+    if LOOK_MARK in html and NAV_MARK not in html:
+        html = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + NAV_MARK, html, count=1)
     if HEAD_MARK not in html:
         if "</head>" in html:
             html = html.replace("</head>", HEAD_MARK + "</head>", 1)
@@ -107,7 +113,7 @@ def _with_markers(html: str) -> str:
 
 def _store(folder: Path, entries: list[dict]) -> None:
     """Persist the entries: followups.json, the result.json mirror and the Report sections."""
-    _write_atomic(folder / FOLLOWUPS_FILE, json.dumps({"followups": entries}, indent=2))
+    write_atomic(folder / FOLLOWUPS_FILE, json.dumps({"followups": entries}, indent=2))
     result = folder / "result.json"
     if result.is_file():
         data = _read_json(result)
@@ -125,13 +131,13 @@ def _store(folder: Path, entries: list[dict]) -> None:
                 }
                 for e in entries
             ]
-            _write_atomic(result, json.dumps(data, indent=2, ensure_ascii=False))
+            write_atomic(result, json.dumps(data, indent=2, ensure_ascii=False))
     report = folder / "report.html"
     if report.is_file():
         html = _with_markers(report.read_text(encoding="utf-8"))
         start = html.index(FOLLOWUPS_OPEN) + len(FOLLOWUPS_OPEN)
         end = html.index(FOLLOWUPS_CLOSE, start) if FOLLOWUPS_CLOSE in html[start:] else start
-        _write_atomic(report, html[:start] + render_followups(entries) + html[end:])
+        write_atomic(report, html[:start] + render_followups(entries) + html[end:])
 
 
 def _prompt(question: str, answer_file: str) -> str:
@@ -353,7 +359,11 @@ class FollowupManager:
                 f'{MAX_QUESTION_CHARS}" aria-label="Follow-up question"></textarea>'
                 f'<button type="submit">Ask</button></form>{note}</section>'
             )
-        return html.replace(HEAD_MARK, head, 1).replace(FOLLOWUP_BOX, box, 1)
+        return (
+            html.replace(HEAD_MARK, head, 1)
+            .replace(FOLLOWUP_BOX, box, 1)
+            .replace(NAV_MARK, chrome(), 1)
+        )
 
 
 def _session_id(folder: Path, home: Path, run_id: str) -> str | None:
@@ -538,7 +548,7 @@ def _new_run(
         data = _read_json(run_json)
         if data:
             data["followup_of"] = run_id
-            _write_atomic(run_json, json.dumps(data, indent=2))
+            write_atomic(run_json, json.dumps(data, indent=2))
     except Exception:  # the link in the new Run is a convenience; the entry below holds it too
         pass
     return {**entry, "status": result.status, "new_run_id": result.id}
@@ -548,7 +558,7 @@ def _remember_session(home: Path, run_id: str, folder: Path, session_id: str) ->
     data = _read_json(folder / "run.json")
     if data:
         data["session_id"] = session_id
-        _write_atomic(folder / "run.json", json.dumps(data, indent=2))
+        write_atomic(folder / "run.json", json.dumps(data, indent=2))
     entry = next((e for e in history.load_entries(home) if e.id == run_id), None)
     if entry is not None:
         history.upsert(home, replace(entry, session_id=session_id))

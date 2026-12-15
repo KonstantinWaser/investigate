@@ -24,7 +24,7 @@ def test_report_shows_structured_result():
     html = _render(GOOD_RESULT)
     assert "<title>Found a thing</title>" in html
     assert "The thing exists." in html
-    assert "high confidence" in html
+    assert "High confidence" in html
     assert 'href="https://example.com/docs"' in html
 
 
@@ -34,7 +34,9 @@ def test_report_is_self_contained():
     assert "<link" not in html
     assert "<img" not in html
     assert "@import" not in html
-    assert "url(" not in html
+    # The look's fonts are the only resources, embedded as data URIs; nothing is fetched.
+    assert set(re.findall(r"url\(([^)]{0,20})", html)) == {"data:font/woff2;base64,"[:20]}
+    assert not re.search(r"https?://[^\"' )]*\.(woff2?|css|js|png)", html)
     assert not re.search(r"\bsrc=", html)
     # The only URLs are citation anchors, never resources the page loads.
     assert re.findall(r'(?:href|src)="([^"]+)"', html) == ["https://example.com/docs"]
