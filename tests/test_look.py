@@ -125,14 +125,14 @@ def test_the_overview_links_to_capture_at_each_depth(client):
     page = client.get("/")[2].decode()
     for depth in ("quick", "standard", "deep"):
         assert f'href="/capture?depth={depth}"' in page
-    assert "No Runs yet" in page
+    assert "Noch keine Läufe" in page
 
 
 @pytest.mark.parametrize("path", ["/", "/capture", "/settings", "/setup"])
 def test_every_page_has_new_investigation_and_the_way_back(client, path):
     page = client.get(path)[2].decode()
-    assert 'href="/capture"' in page and "New investigation" in page
-    assert re.search(r'<a class="n" href="/"[^>]*>Overview</a>', page)
+    assert 'href="/capture"' in page and "Neue Recherche" in page
+    assert re.search(r'<a class="n" href="/"[^>]*>Übersicht</a>', page)
     assert 'href="/settings"' in page and 'href="/setup"' in page
 
 
@@ -141,7 +141,7 @@ def test_a_served_report_has_the_header_and_no_script(home, client):
     status, headers, body = client.get(f"/runs/{run.id}/")
     page = body.decode()
     assert status == 200
-    assert 'href="/capture"' in page and "Overview</a>" in page
+    assert 'href="/capture"' in page and "Übersicht</a>" in page
     assert "<script" not in page
     assert "font-src data:" in headers["Content-Security-Policy"]
     assert "script-src" not in headers["Content-Security-Policy"]
@@ -162,7 +162,7 @@ def test_failed_and_partial_runs_are_marked_in_the_overview(home, client):
     execute_run("a", Depth.QUICK, home=home, runner=FakeRunner(ok=False, error="boom"), now=NOW)
     execute_run("b", Depth.QUICK, home=home, runner=FakeRunner(timed_out=True), now=NOW)
     page = client.get("/")[2].decode()
-    assert 'class="st failed">Failed' in page and 'class="st partial">Partial' in page
+    assert 'class="st failed">Fehlgeschlagen' in page and 'class="st partial">Teilweise' in page
 
 
 def test_fact_check_verdicts_show_an_icon_and_a_word(home, client):
@@ -170,7 +170,7 @@ def test_fact_check_verdicts_show_an_icon_and_a_word(home, client):
         "claim", Depth.QUICK, home=home, runner=FakeRunner(GOOD_FACTCHECK), kind="fact-check"
     )
     page = client.get("/")[2].decode()
-    assert re.search(r'class="v-confirmed"><svg[^>]*>.*?</svg>1 confirmed', page)
+    assert re.search(r'class="v-confirmed"><svg[^>]*>.*?</svg>1 Bestätigt', page)
 
 
 def test_the_look_has_no_network_resources():

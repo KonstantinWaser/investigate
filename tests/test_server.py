@@ -85,7 +85,7 @@ def _multipart(fields, files=()):
 def test_empty_history_renders(client):
     status, _, body = client.get("/")
     assert status == 200
-    assert b"No Runs yet" in body
+    assert "Noch keine Läufe".encode() in body
 
 
 def test_lists_runs_newest_first_with_columns(home, client):
@@ -96,9 +96,9 @@ def test_lists_runs_newest_first_with_columns(home, client):
     assert text.index("Found a thing") < text.index(
         "Found a thing", text.index("Found a thing") + 1
     )
-    assert "Investigation" in text and "deep" in text
+    assert "Recherche" in text and "Tief" in text
     drawer = text[text.index('id="runs"') :]
-    assert drawer.index("Feb 1") < drawer.index("Jan 1")
+    assert drawer.index("1. Feb.") < drawer.index("1. Jan.")
 
 
 def test_titles_are_escaped(home, client):
@@ -149,14 +149,14 @@ def test_filters_by_kind_verdict_date_and_search(home, client):
     assert _ids_listed(client.get("/?since=2026-02-01")[2]) == ["inv", "fc"]
     assert _ids_listed(client.get("/?until=2026-02-10")[2]) == ["fc", "fc2"]
     assert _ids_listed(client.get("/?q=SOLAR")[2]) == ["inv"]
-    assert b"No Run matches" in client.get("/?q=zzz")[2]
+    assert b"Kein Lauf passt" in client.get("/?q=zzz")[2]
 
 
 def test_verdict_counts_show_only_when_present(home, client):
     history.upsert(home, _entry("fc", "fact-check", title="C", verdicts={"partly_true": 2}))
     history.upsert(home, _entry("inv"))
     text = client.get("/")[2].decode()
-    assert "2 partly true" in text
+    assert "2 Teilweise wahr" in text
 
 
 def test_query_values_are_escaped(client):
@@ -328,7 +328,7 @@ def test_submit_returns_id_and_run_goes_running_then_done(home):
 
         (entry,) = history.load_entries(home)
         assert entry.id == run_id and entry.status == "running" and entry.depth == "deep"
-        assert b"running" in c.get("/")[2].lower()
+        assert "läuft".encode() in c.get("/")[2].lower()
         assert c.post(f"/runs/{run_id}/delete")[0] == 409
 
         runner.release.set()

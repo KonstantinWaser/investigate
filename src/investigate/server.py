@@ -844,7 +844,11 @@ class _Handler(BaseHTTPRequestHandler):
         except ConfigError as exc:
             self._settings_html(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                settings_page(state_from_raw({}), {}, problem=f"Settings cannot open: {exc}"),
+                settings_page(
+                    state_from_raw({}),
+                    {},
+                    problem=f"Die Einstellungen lassen sich nicht öffnen: {exc}",
+                ),
             )
             return
         errors = validate_raw(raw, self.app.home)[1]
@@ -860,7 +864,9 @@ class _Handler(BaseHTTPRequestHandler):
         except (ConfigError, OSError) as exc:
             self._settings_html(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                settings_page(state_from_form(form), {}, problem=f"Nothing was saved: {exc}"),
+                settings_page(
+                    state_from_form(form), {}, problem=f"Nichts wurde gespeichert: {exc}"
+                ),
             )
             return
         if result.config is None:
@@ -931,7 +937,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._setup_error(str(exc))
             return
         except OSError as exc:
-            self._setup_error(f"Could not do that: {exc}")
+            self._setup_error(f"Das ging nicht: {exc}")
             return
         self._redirect(f"/setup?did={action}")
 

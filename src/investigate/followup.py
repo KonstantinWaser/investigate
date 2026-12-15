@@ -39,7 +39,7 @@ from investigate.report import (
     FOLLOWUPS_CLOSE,
     FOLLOWUPS_OPEN,
     HEAD_MARK,
-    LOOK_MARK,
+    LOOK_PREFIX,
     NAV_MARK,
     render_followups,
 )
@@ -96,7 +96,7 @@ def _read_json(path: Path) -> dict:
 def _with_markers(html: str) -> str:
     """Older Reports have no markers; add them: the head marker before `</head>` (or at the top
     without a head), the Follow-up and box markers before the end of `<main>`."""
-    if LOOK_MARK in html and NAV_MARK not in html:
+    if LOOK_PREFIX in html and NAV_MARK not in html:
         html = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + NAV_MARK, html, count=1)
     if HEAD_MARK not in html:
         if "</head>" in html:
@@ -332,12 +332,12 @@ class FollowupManager:
             waiting = self.queue is not None and f"{JOB_PREFIX}{run_id}" in set(
                 self.queue.queued_ids()
             )
-            state = "queued" if waiting else "running"
+            state = "wartet" if waiting else "läuft"
             head = f'<meta http-equiv="refresh" content="{REFRESH_SECONDS}">'
             box = (
-                f'<section class="followup-box"><h2>Follow-up {state}</h2>'
+                f'<section class="followup-box"><h2>Nachfrage {state}</h2>'
                 f'<blockquote class="note">{escape(active)}</blockquote>'
-                '<p class="note">This page reloads until the answer is in.</p></section>'
+                '<p class="note">Diese Seite lädt neu, bis die Antwort da ist.</p></section>'
             )
         elif busy_run:
             head = ""
@@ -349,15 +349,15 @@ class FollowupManager:
             note = (
                 ""
                 if sid
-                else '<p class="note">This Run has no session to resume, so the question '
-                "starts a new Run that gets this Report as input.</p>"
+                else '<p class="note">Dieser Lauf hat keine Sitzung zum Fortsetzen, deshalb '
+                "startet die Frage einen neuen Lauf, der diesen Bericht als Eingabe erhält.</p>"
             )
             box = (
-                '<section class="followup-box"><h2>Ask a follow-up</h2>'
+                '<section class="followup-box"><h2>Nachfrage stellen</h2>'
                 f'<form method="post" action="/runs/{escape(run_id, quote=True)}/followup">'
                 '<textarea name="question" required maxlength="'
-                f'{MAX_QUESTION_CHARS}" aria-label="Follow-up question"></textarea>'
-                f'<button type="submit">Ask</button></form>{note}</section>'
+                f'{MAX_QUESTION_CHARS}" aria-label="Nachfrage"></textarea>'
+                f'<button type="submit">Fragen</button></form>{note}</section>'
             )
         return (
             html.replace(HEAD_MARK, head, 1)

@@ -73,7 +73,7 @@ def test_report_has_one_subsection_per_context_in_config_order(home):
     ]
     runner = FakeRunner(_result(relevance))
     html = _html(_run(home, runner))
-    assert "<h2>Relevance to your work</h2>" in html
+    assert "<h2>Bedeutung für deine Arbeit</h2>" in html
     assert html.index("<h3>employer</h3>") < html.index("<h3>studies</h3>")
     assert "Matters for the product." in html
     assert "Matters for the thesis." in html
@@ -98,7 +98,7 @@ def test_context_with_nothing_relevant_renders_not_relevant(home):
         {"context": "studies", "relevant": True, "text": ""},
     ):
         html = _html(_run(home, FakeRunner(_result([entry]))))
-        assert "Not relevant" in html
+        assert "Nicht relevant" in html
         assert "Invented link." not in html
 
 
@@ -106,7 +106,7 @@ def test_context_the_agent_skipped_is_not_shown_as_relevant(home):
     _setup(home, '[{name = "studies", path = "s.md"}]', {"s.md": "uni"})
     html = _html(_run(home, FakeRunner(_result([]))))
     assert "<h3>studies</h3>" in html
-    assert "reported nothing for this Context" in html
+    assert "zu diesem Kontext nichts gemeldet" in html
 
 
 def test_unknown_context_names_from_the_agent_are_not_rendered(home):
@@ -163,5 +163,5 @@ def test_malformed_relevance_makes_the_result_malformed_not_a_crash(home):
     _setup(home, '[{name = "a", path = "a.md"}]', {"a.md": "x"})
     result = _run(home, FakeRunner(_result([{"context": "a", "relevant": "yes", "text": ""}])))
     html = _html(result)
-    assert "malformed" in html
+    assert "fehlerhaft" in html
     assert "<h3>a</h3>" in html

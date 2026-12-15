@@ -24,7 +24,7 @@ def test_report_shows_structured_result():
     html = _render(GOOD_RESULT)
     assert "<title>Found a thing</title>" in html
     assert "The thing exists." in html
-    assert "High confidence" in html
+    assert "Hohe Sicherheit" in html
     assert 'href="https://example.com/docs"' in html
 
 
@@ -71,19 +71,19 @@ def test_markdown_body_renders_but_link_scheme_is_safe():
 
 def test_malformed_result_report_says_so():
     html = _render("some text\n```json\n{oops}\n```\n")
-    assert "missing or malformed" in html
+    assert "fehlt oder ist fehlerhaft" in html
     assert "some text" in html
     assert "not valid JSON" in html
 
 
 def test_missing_result_report_says_so():
     html = _render(None)
-    assert "missing or malformed" in html
+    assert "fehlt oder ist fehlerhaft" in html
     assert "produced no result" in html
 
 
 def test_status_notices():
-    assert "time limit" in _render(GOOD_RESULT, status="partial")
+    assert "Zeitlimit" in _render(GOOD_RESULT, status="partial")
     failed = _render(None, status="failed", error="boom <b>")
-    assert "Run failed" in failed
+    assert "Dieser Lauf ist fehlgeschlagen" in failed
     assert "boom &lt;b&gt;" in failed

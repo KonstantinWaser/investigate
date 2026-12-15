@@ -242,7 +242,7 @@ def test_a_post_with_no_claims_gets_a_short_report_without_verdicts(home):
     )
     html = (result.folder / "report.html").read_text(encoding="utf-8")
     assert "The post makes no factual claims." in html
-    assert "no checkable claims" in html
+    assert "keine prüfbaren Aussagen" in html
     assert 'class="verdict' not in html
     (entry,) = history.load_entries(home)
     assert entry.status == "completed" and entry.verdicts in ({}, None)

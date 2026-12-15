@@ -29,7 +29,7 @@ function show() {
     const li = document.createElement('li');
     li.append(f.name + ' ');
     const x = document.createElement('button');
-    x.textContent = 'remove'; x.type = 'button';
+    x.textContent = 'entfernen'; x.type = 'button';
     x.onclick = () => { picked.splice(i, 1); show(); };
     li.append(x); list.append(li);
   });
@@ -80,10 +80,10 @@ async function submit() {
   try {
     const resp = await fetch('/api/runs', {method: 'POST', body: form});
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || 'The server said ' + resp.status);
+    if (!resp.ok) throw new Error(data.error || 'Der Server antwortete ' + resp.status);
     window.close();
     setTimeout(() => {
-      document.body.textContent = 'Submitted. You can close this window.';
+      document.body.textContent = 'Abgeschickt. Du kannst dieses Fenster schließen.';
     }, 300);
   } catch (err) { msg.textContent = err.message; go.disabled = false; }
 }
@@ -113,22 +113,21 @@ def capture_page(depth: str = "") -> str:
     """`depth` is the Depth to preselect (quick, standard or deep); anything else means standard."""
     chosen = depth if depth in theme.DEPTH_MINUTES else "standard"
     options = "".join(
-        f'<option value="{d}"{" selected" if d == chosen else ""}>{d.capitalize()}, '
-        f"{m} min</option>"
+        f'<option value="{d}"{" selected" if d == chosen else ""}>{theme.DEPTH_LABELS[d]}, '
+        f"{m} Min.</option>"
         for d, m in theme.DEPTH_MINUTES.items()
     )
     body = (
-        '<main class="cp"><div class="card"><h1>New investigation</h1>'
-        '<textarea id="box" aria-label="Item" placeholder="Type, paste text, links or images, '
-        'or drop files here" autofocus></textarea>'
+        '<main class="cp"><div class="card"><h1>Neue Recherche</h1>'
+        '<textarea id="box" aria-label="Eingabe" '
+        'placeholder="Tippen, Text, Links oder Bilder einfügen oder Dateien hier ablegen" '
+        "autofocus></textarea>"
         '<ul id="files"></ul>'
         '<div class="ft"><div class="msg" id="msg" role="status" aria-live="polite"></div>'
-        '<label class="depthpick">Depth <select id="depth" aria-label="Depth">'
+        '<label class="depthpick">Tiefe <select id="depth" aria-label="Tiefe">'
         f"{options}</select></label>"
-        '<span class="grow">Ctrl+Enter to submit</span>'
-        '<button id="go" type="button" class="btn">Submit</button></div></div></main>'
+        '<span class="grow">Strg+Enter zum Abschicken</span>'
+        '<button id="go" type="button" class="btn">Abschicken</button></div></div></main>'
         f"<script>{_JS}</script>"
     )
-    return theme.document(
-        "New investigation", body, extra_css=_CSS_EXTRA, nav=theme.chrome("capture")
-    )
+    return theme.document("Neue Recherche", body, extra_css=_CSS_EXTRA, nav=theme.chrome("capture"))

@@ -92,7 +92,7 @@ def test_fact_check_run_records_kind_verdicts_and_notes(home):
     assert "No transcript: ffmpeg is missing." in log
     html = (result.folder / "report.html").read_text(encoding="utf-8")
     assert "No transcript: ffmpeg is missing." in html
-    assert "Promote to Investigation" in html
+    assert "Zur Recherche machen" in html
     assert f'action="/runs/{result.id}/promote"' in html
     run_json = json.loads((result.folder / "run.json").read_text(encoding="utf-8"))
     assert run_json["kind"] == "fact-check"
@@ -121,9 +121,9 @@ def test_report_renders_badges_reasons_citations_and_escapes():
     )
     # Each Verdict is an icon and its word, never color alone.
     for verdict, word in (
-        ("confirmed", "Confirmed"),
-        ("wrong", "Wrong"),
-        ("partly_true", "Partly true"),
+        ("confirmed", "Bestätigt"),
+        ("wrong", "Falsch"),
+        ("partly_true", "Teilweise wahr"),
     ):
         assert re.search(rf'class="stamp v-{verdict}"><svg[^>]*>.*?</svg>{word}</span>', html)
     assert "Guidelines say so." in html

@@ -75,7 +75,7 @@ def test_followup_appends_and_keeps_earlier_content(home):
     assert "What about X?" in request.prompt
     html = result.report_path.read_text(encoding="utf-8")
     assert "The thing exists." in html  # the original findings are still there
-    assert "Follow-up 1" in html and "What about X?" in html
+    assert "Nachfrage 1" in html and "What about X?" in html
     assert "A follow-up claim 1." in html
     assert 'href="https://example.com/other1"' in html  # its own Citations
     data = json.loads((result.folder / "result.json").read_text(encoding="utf-8"))
@@ -145,7 +145,7 @@ def test_followup_timeout_is_partial_and_keeps_what_was_written(home):
     entry = _ask(home, result, "slow one", runner)
     assert entry["status"] == "partial"
     html = result.report_path.read_text(encoding="utf-8")
-    assert "time limit" in html and "A follow-up claim 1." in html
+    assert "Zeitlimit" in html and "A follow-up claim 1." in html
     assert "The thing exists." in html
 
 
@@ -162,7 +162,7 @@ def test_failed_followup_is_recorded_and_earlier_content_survives(home):
     entry = _ask(home, result, "doomed", runner)
     assert entry["status"] == "failed"
     html = result.report_path.read_text(encoding="utf-8")
-    assert "Follow-up failed: resume failed" in html and "The thing exists." in html
+    assert "Nachfrage fehlgeschlagen: resume failed" in html and "The thing exists." in html
     assert [e.status for e in history.load_entries(home)] == ["completed"]  # the Run is unchanged
 
 
@@ -181,7 +181,7 @@ def test_malformed_answer_shows_raw_text_and_problems(home):
     result, runner = _run(home, answer="Just prose, no JSON block.")
     _ask(home, result, "q", runner)
     html = result.report_path.read_text(encoding="utf-8")
-    assert "Just prose, no JSON block." in html and "malformed" in html
+    assert "Just prose, no JSON block." in html and "fehlerhaft" in html
 
 
 # fallback
@@ -285,12 +285,14 @@ def test_served_report_has_the_box_and_the_file_does_not(served):
     status, headers, body = client.get(f"/runs/{result.id}/")
     page = body.decode()
     assert status == 200
-    assert f'action="/runs/{result.id}/followup"' in page and "Ask a follow-up" in page
+    assert f'action="/runs/{result.id}/followup"' in page and "Nachfrage stellen" in page
     assert "<script" not in page and "http-equiv" not in page
     csp = headers["Content-Security-Policy"]
     assert "default-src 'none'" in csp and "script-src" not in csp and "form-action 'self'" in csp
     file_html = result.report_path.read_text(encoding="utf-8")
-    assert "<form" not in file_html and "Ask a follow-up" not in file_html  # file view stays clean
+    assert (
+        "<form" not in file_html and "Nachfrage stellen" not in file_html
+    )  # file view stays clean
 
 
 def test_posting_a_followup_runs_in_the_background_and_shows_progress(served):
@@ -300,7 +302,7 @@ def test_posting_a_followup_runs_in_the_background_and_shows_progress(served):
     assert status == 303 and headers["Location"] == f"/runs/{result.id}/"
     assert runner.started.wait(10)
     page = client.get(f"/runs/{result.id}/")[2].decode()
-    assert '<meta http-equiv="refresh"' in page and "Follow-up running" in page
+    assert '<meta http-equiv="refresh"' in page and "Nachfrage läuft" in page
     assert "Why?" in page and "<form" not in page  # no second box while one runs
     assert result.id in srv.active_ids()
     assert client.post(f"/runs/{result.id}/delete")[0] == 409
@@ -308,7 +310,7 @@ def test_posting_a_followup_runs_in_the_background_and_shows_progress(served):
     runner.release.set()
     assert srv.followups.wait()
     page = client.get(f"/runs/{result.id}/")[2].decode()
-    assert "http-equiv" not in page and "Follow-up 1" in page and "A follow-up claim 1." in page
+    assert "http-equiv" not in page and "Nachfrage 1" in page and "A follow-up claim 1." in page
     assert result.id not in srv.active_ids()
 
 
@@ -428,4 +430,4 @@ def test_box_says_so_when_there_is_no_session(served):
     entry = history.load_entries(srv.home)[0]
     history.upsert(srv.home, entry.__class__(**{**entry.__dict__, "session_id": None}))
     page = client.get(f"/runs/{result.id}/")[2].decode()
-    assert "no session to resume" in page
+    assert "keine Sitzung zum Fortsetzen" in page

@@ -128,7 +128,7 @@ def test_a_valid_save_writes_the_file_and_redirects_with_a_confirmation(client, 
     assert status == 303 and headers["Location"] == "/settings?saved=1"
     raw = tomllib.loads(config_path(home).read_text(encoding="utf-8"))
     assert raw["language"] == "German" and raw["parallel_runs"] == 3
-    assert b"Saved." in client.get("/settings?saved=1")[2]
+    assert b"Gespeichert." in client.get("/settings?saved=1")[2]
 
 
 def test_an_invalid_save_returns_the_form_with_a_message_per_field_and_writes_nothing(client, home):
@@ -139,7 +139,7 @@ def test_an_invalid_save_returns_the_form_with_a_message_per_field_and_writes_no
     assert status == 422
     assert "between 1 and 3" in html and "hotkey needs at least one" in html
     assert "language must be a non-empty string" in html
-    assert "Not saved" in html
+    assert "Nicht gespeichert" in html
     assert config_path(home).read_bytes() == before
     assert 'value="7"' in html  # what the user typed is kept
 

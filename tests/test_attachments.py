@@ -128,7 +128,7 @@ def test_report_item_section_escapes_and_lists(tmp_path):
             attachments=(Attachment('a"><b>.png', 5, True), Attachment("n.md", 3, False)),
         )
     )
-    assert "<h2>Item</h2>" in html
+    assert "<h2>Eingabe</h2>" in html
     assert "<script>alert" not in html
     assert "&lt;script&gt;" in html
     assert 'href="https://example.com/a"' in html

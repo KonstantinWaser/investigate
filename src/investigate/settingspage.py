@@ -68,18 +68,18 @@ def _contexts(state: FormState, error: str | None) -> str:
     rows = list(state.contexts) + [("", "")] * CONTEXT_BLANK_ROWS
     inputs = "".join(
         '<div class="ctx">'
-        f'<input type="text" name="ctx_name_{i}" aria-label="Context name" placeholder="name" '
+        f'<input type="text" name="ctx_name_{i}" aria-label="Name des Kontexts" placeholder="Name" '
         f'value="{escape(name, quote=True)}">'
-        f'<input type="text" name="ctx_path_{i}" aria-label="Context file path" '
-        f'placeholder="path to a Markdown file" value="{escape(path, quote=True)}"></div>'
+        f'<input type="text" name="ctx_path_{i}" aria-label="Pfad der Kontext-Datei" '
+        f'placeholder="Pfad zu einer Markdown-Datei" value="{escape(path, quote=True)}"></div>'
         for i, (name, path) in enumerate(rows)
     )
     err_html = f'<p class="err" role="alert">{escape(error)}</p>' if error else ""
     return (
-        "<fieldset><legend>Contexts</legend>"
-        '<p class="intro">Markdown files describing what you work on. Reports relate their '
-        "findings to each one. Clear a row to remove it; relative paths count from the data "
-        "folder.</p>"
+        "<fieldset><legend>Kontexte</legend>"
+        '<p class="intro">Markdown-Dateien, die beschreiben, woran du arbeitest. Berichte '
+        "beziehen ihre Ergebnisse auf jede davon. Leere eine Zeile, um sie zu entfernen; "
+        "relative Pfade gelten ab dem Datenordner.</p>"
         f"{inputs}{err_html}</fieldset>"
     )
 
@@ -97,11 +97,13 @@ def settings_page(
         banner = f'<div class="banner bad" role="alert">{escape(problem)}</div>'
     elif errors:
         banner = (
-            '<div class="banner bad" role="alert">Not saved. Fix the '
-            f"{len(errors)} marked setting{'s' if len(errors) != 1 else ''} below.</div>"
+            '<div class="banner bad" role="alert">Nicht gespeichert. Bitte korrigiere die '
+            "markierten Einstellungen unten.</div>"
         )
     elif saved:
-        banner = '<div class="banner ok" role="status">Saved. Changes apply now.</div>'
+        banner = (
+            '<div class="banner ok" role="status">Gespeichert. Die Änderungen gelten jetzt.</div>'
+        )
     else:
         banner = ""
     shown = set()
@@ -122,14 +124,14 @@ def settings_page(
         if k not in shown
     )
     inner = (
-        f"<h1>Settings</h1>{banner}"
+        f"<h1>Einstellungen</h1>{banner}"
         '<form class="settings" method="post" action="/settings">'
         f"{''.join(sections)}{contexts}{stray}"
-        '<button type="submit">Save</button></form>'
+        '<button type="submit">Speichern</button></form>'
     )
     return theme.document(
-        "Settings",
-        f'<main class="rp">{theme.sheet("Settings", inner)}</main>',
+        "Einstellungen",
+        f'<main class="rp">{theme.sheet("Einstellungen", inner)}</main>',
         extra_css=_CSS_EXTRA,
         nav=theme.chrome("settings"),
     )

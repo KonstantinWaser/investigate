@@ -24,12 +24,52 @@ _FONTS = (
 
 VERDICTS = ("confirmed", "partly_true", "outdated", "unverified", "wrong")
 VERDICT_LABELS = {
-    "confirmed": "Confirmed",
-    "partly_true": "Partly true",
-    "outdated": "Outdated",
-    "unverified": "Unverified",
-    "wrong": "Wrong",
+    "confirmed": "Bestätigt",
+    "partly_true": "Teilweise wahr",
+    "outdated": "Veraltet",
+    "unverified": "Unbelegt",
+    "wrong": "Falsch",
 }
+KIND_LABELS = {"investigation": "Recherche", "fact-check": "Faktencheck"}
+DEPTH_LABELS = {"quick": "Schnell", "standard": "Standard", "deep": "Tief"}
+STATUS_LABELS = {
+    "queued": "Wartet",
+    "running": "Läuft",
+    "completed": "Fertig",
+    "partial": "Teilweise",
+    "failed": "Fehlgeschlagen",
+}
+_MONTHS = (
+    "Jan.",
+    "Feb.",
+    "März",
+    "Apr.",
+    "Mai",
+    "Juni",
+    "Juli",
+    "Aug.",
+    "Sept.",
+    "Okt.",
+    "Nov.",
+    "Dez.",
+)
+_DAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+
+def short_date(moment) -> str:
+    """\"14. Dez.\" for a datetime."""
+    return f"{moment.day}. {_MONTHS[moment.month - 1]}"
+
+
+def long_date(moment) -> str:
+    """\"Montag, 14. Dez., 23:52\" for a datetime."""
+    return f"{_DAYS[moment.weekday()]}, {short_date(moment)}, {moment:%H:%M}"
+
+
+def count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
 _ICONS = {
     "confirmed": '<path d="M3 8.5 6.5 12 13 4.5"/>',
     "partly_true": '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" '
@@ -364,16 +404,16 @@ def chrome(current: str = "") -> str:
 
     return (
         '<header><a class="logo" href="/">Investigate</a><span class="sp"></span>'
-        f"{link('overview', '/', 'Overview')}{link('settings', '/settings', 'Settings')}"
-        f"{link('setup', '/setup', 'Setup')}"
-        f'<a class="newb" href="/capture">{_PLUS} New investigation</a></header>'
+        f"{link('overview', '/', 'Übersicht')}{link('settings', '/settings', 'Einstellungen')}"
+        f"{link('setup', '/setup', 'Einrichtung')}"
+        f'<a class="newb" href="/capture">{_PLUS} Neue Recherche</a></header>'
     )
 
 
 def depth_buttons() -> str:
     """Quick, Standard and Deep, each opening capture with that Depth chosen."""
     return "".join(
-        f'<a href="/capture?depth={d}">{d.capitalize()}<br>{m} min</a>'
+        f'<a href="/capture?depth={d}">{DEPTH_LABELS[d]}<br>{m} Min.</a>'
         for d, m in DEPTH_MINUTES.items()
     )
 
@@ -401,7 +441,7 @@ def document(
     head: str = "",
     extra_css: str = "",
     nav: str = "",
-    lang: str = "en",
+    lang: str = "de",
 ) -> str:
     """A whole page. `nav` is the header (`chrome(...)`) or a marker the server fills in."""
     return (

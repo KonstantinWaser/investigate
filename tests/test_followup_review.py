@@ -105,7 +105,7 @@ def test_old_report_gets_the_progress_refresh_too(home):
     manager = FollowupManager(home, runner)
     manager._active[result.id] = "pending question"
     served_html = manager.decorate(result.id, html, busy_run=False)
-    assert '<meta http-equiv="refresh"' in served_html and "Follow-up running" in served_html
+    assert '<meta http-equiv="refresh"' in served_html and "Nachfrage läuft" in served_html
     assert served_html.index("http-equiv") < served_html.index("</head>")
     bare = manager.decorate(result.id, "<main>x</main>", busy_run=False)
     assert "http-equiv" in bare
@@ -256,11 +256,11 @@ def test_a_followup_takes_a_queue_slot_and_shows_queued(home):
         assert client.post(f"/runs/{done.id}/followup", b"question=wait", FORM)[0] == 303
         assert runner.resumes == []  # queued behind the Run
         page = client.get(f"/runs/{done.id}/")[2].decode()
-        assert "Follow-up queued" in page and 'http-equiv="refresh"' in page
+        assert "Nachfrage wartet" in page and 'http-equiv="refresh"' in page
         runner.release.set()
         assert srv.wait_for_runs()
         assert len(runner.resumes) == 1
-        assert "Follow-up 1" in done.report_path.read_text(encoding="utf-8")
+        assert "Nachfrage 1" in done.report_path.read_text(encoding="utf-8")
     finally:
         runner.release.set()
         srv.stop()
@@ -289,11 +289,11 @@ def test_a_hard_kill_leaves_no_stuck_follow_up_state(home):
     srv.start()
     try:
         page = Client(srv).get(f"/runs/{result.id}/")[2].decode()
-        assert "http-equiv" not in page and "Ask a follow-up" in page
+        assert "http-equiv" not in page and "Nachfrage stellen" in page
         assert "half an answer" not in page
         assert Client(srv).post(f"/runs/{result.id}/followup", b"question=again", FORM)[0] == 303
         assert srv.wait_for_runs()
-        assert "Follow-up 1" in result.report_path.read_text(encoding="utf-8")  # stale file reset
+        assert "Nachfrage 1" in result.report_path.read_text(encoding="utf-8")  # stale file reset
     finally:
         srv.stop()
 
@@ -356,7 +356,7 @@ def test_the_ask_box_is_hidden_on_a_running_fallback_run(home):
         report = home / "runs" / new_id / "report.html"
         report.write_text("<html><head></head><body><main>x</main></body></html>", "utf-8")
         page = client.get(f"/runs/{new_id}/")[2].decode()
-        assert "Ask a follow-up" not in page
+        assert "Nachfrage stellen" not in page
         runner.release.set()
         assert srv.followups.wait()
     finally:

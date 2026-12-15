@@ -11,7 +11,7 @@ from urllib.parse import quote
 from investigate import theme
 from investigate.history import HistoryEntry
 
-KIND_LABELS = {"investigation": "Investigation", "fact-check": "Fact-check"}
+KIND_LABELS = theme.KIND_LABELS
 VERDICT_LABELS = theme.VERDICT_LABELS
 
 _CSS = theme.style()
@@ -112,19 +112,19 @@ def _moment(created: str) -> datetime | None:
 
 def _short_date(created: str) -> str:
     moment = _moment(created)
-    return f"{moment:%b} {moment.day}" if moment else ""
+    return theme.short_date(moment) if moment else ""
 
 
 def _long_date(created: str) -> str:
     moment = _moment(created)
-    return f"{moment:%A} {moment:%H:%M}" if moment else ""
+    return theme.long_date(moment) if moment else ""
 
 
 def _counts(e: HistoryEntry) -> str:
     """Verdict counts for a Fact-check, each with its icon and word."""
     parts = "".join(
         f'<span class="{theme.verdict_class(v)}">{theme.verdict_icon(v)}'
-        f"{n} {escape(VERDICT_LABELS.get(v, v).lower())}</span>"
+        f"{n} {escape(VERDICT_LABELS.get(v, v))}</span>"
         for v, n in (e.verdicts or {}).items()
         if isinstance(n, int)
     )
@@ -135,19 +135,18 @@ def _facts(e: HistoryEntry) -> str:
     """Plain words for what a Run found; empty for a Run with no result."""
     if e.verdicts:
         return ", ".join(
-            f"{n} {VERDICT_LABELS.get(v, v).lower()}"
-            for v, n in e.verdicts.items()
-            if isinstance(n, int)
+            f"{n} {VERDICT_LABELS.get(v, v)}" for v, n in e.verdicts.items() if isinstance(n, int)
         )
     if e.findings:
-        noun = "claims" if e.kind == "fact-check" else "findings"
-        return f"{e.findings} {noun}, {e.citations} Citations"
+        noun = ("Aussage", "Aussagen") if e.kind == "fact-check" else ("Ergebnis", "Ergebnisse")
+        quellen = theme.count(e.citations, "Quelle", "Quellen")
+        return f"{theme.count(e.findings, *noun)}, {quellen}"
     return ""
 
 
 def _state_mark(e: HistoryEntry) -> str:
     if e.status in ("failed", "partial"):
-        return f'<span class="st {e.status}">{e.status.capitalize()}</span>'
+        return f'<span class="st {e.status}">{theme.STATUS_LABELS[e.status]}</span>'
     return ""
 
 
@@ -155,10 +154,14 @@ def _summary(e: HistoryEntry) -> str:
     if e.summary:
         return escape(e.summary)
     if e.status == "failed":
-        return "This Run failed. Its Report says why."
+        return "Dieser Lauf ist fehlgeschlagen. Der Bericht nennt den Grund."
     if e.status == "partial":
-        return "Stopped at its time limit. The Report holds what was written by then."
+        return "Am Zeitlimit gestoppt. Der Bericht enthält, was bis dahin geschrieben war."
     return ""
+
+
+def _depth(e: HistoryEntry) -> str:
+    return theme.DEPTH_LABELS.get(e.depth, e.depth)
 
 
 def _href(e: HistoryEntry) -> str:
@@ -168,13 +171,15 @@ def _href(e: HistoryEntry) -> str:
 def _latest(e: HistoryEntry) -> str:
     kind = escape(KIND_LABELS.get(e.kind, e.kind))
     slip = "".join(
-        f"<span>{escape(text)}</span>" for text in (_facts(e), f"{e.depth} Depth") if text
+        f"<span>{escape(text)}</span>"
+        for text in (_facts(e), f"Tiefe: {theme.DEPTH_LABELS.get(e.depth, e.depth)}")
+        if text
     )
     counts = _counts(e)
     return (
         f'<div class="fold big"><span class="tab">{kind}, {escape(_short_date(e.created))}</span>'
         f'<a class="bk" href="{_href(e)}"><span class="under"></span><div class="sheet">'
-        f'{theme.CLIP}<p class="meta">Latest Report, {escape(_long_date(e.created))}</p>'
+        f'{theme.CLIP}<p class="meta">Neuester Bericht, {escape(_long_date(e.created))}</p>'
         f'<h2>{escape(e.title)}</h2><p class="s">{_state_mark(e)}{_summary(e)}</p>'
         f'{counts}<div class="slip">{slip}</div></div></a></div>'
     )
@@ -196,7 +201,7 @@ def _working(
     """A running or queued Run as a card with its progress against the Depth's time limit."""
     if e.status == "queued":
         return (
-            f'<div class="card"><p class="meta">Queued, {escape(e.depth)}</p>'
+            f'<div class="card"><p class="meta">Wartet, {escape(_depth(e))}</p>'
             f"<h3>{escape(e.title)}</h3></div>"
         )
     started = _moment(e.created)
@@ -205,14 +210,14 @@ def _working(
     if limit:
         pct = min(100, int(100 * minutes / limit))
         bar = (
-            f'<div class="bar" role="img" aria-label="{minutes} of {limit} minutes">'
+            f'<div class="bar" role="img" aria-label="{minutes} von {limit} Minuten">'
             f'<i style="width:{pct}%"></i></div>'
         )
-        text = f"{minutes} of {limit} minutes"
+        text = f"{minutes} von {limit} Minuten"
     else:
-        bar, text = "", f"{minutes} minutes so far"
+        bar, text = "", f"bisher {minutes} Minuten"
     return (
-        f'<div class="card"><p class="meta">Running now, {escape(e.depth)}</p>'
+        f'<div class="card"><p class="meta">Läuft gerade, {escape(_depth(e))}</p>'
         f'<h3>{escape(e.title)}</h3>{bar}<p class="meta">{text}</p></div>'
     )
 
@@ -221,49 +226,49 @@ def _drawer_row(e: HistoryEntry, active: Collection[str]) -> str:
     rid = escape(e.id, quote=True)
     kind = escape(KIND_LABELS.get(e.kind, e.kind))
     if e.status in ("running", "queued"):
-        state = f'<span class="busy">{e.status.capitalize()}</span>'
+        state = f'<span class="busy">{theme.STATUS_LABELS[e.status]}</span>'
     else:
         state = _state_mark(e)
     if e.id in active:
-        action = '<span class="meta busy">in progress</span>'
+        action = '<span class="meta busy">in Arbeit</span>'
     else:
         action = (
             f'<form method="post" action="/runs/{escape(quote(e.id, safe=""), quote=True)}/delete" '
-            "onsubmit=\"return confirm('Delete this Run and its folder?')\">"
-            f'<button type="submit" aria-label="Delete {rid}">Delete</button></form>'
+            "onsubmit=\"return confirm('Diesen Lauf und seinen Ordner löschen?')\">"
+            f'<button type="submit" aria-label="{rid} löschen">Löschen</button></form>'
         )
     facts = escape(_facts(e))
     return (
         f'<div class="fl">'
-        f'<span class="t">{escape(_short_date(e.created) or "Run")}</span><div class="b">'
+        f'<span class="t">{escape(_short_date(e.created) or "Lauf")}</span><div class="b">'
         f'<a href="{_href(e)}">{state}{escape(e.title)}</a>'
-        f'<i class="f">{kind}, {escape(e.depth)}'
+        f'<i class="f">{kind}, {escape(_depth(e))}'
         f"{', ' + facts if facts else ''}</i>{action}</div></div>"
     )
 
 
 def _filter_form(f: Filters) -> str:
-    kinds = _options(KIND_LABELS, f.kind, "Any kind")
-    verdicts = _options(VERDICT_LABELS, f.verdict, "Any Verdict")
+    kinds = _options(KIND_LABELS, f.kind, "Jede Art")
+    verdicts = _options(VERDICT_LABELS, f.verdict, "Jedes Urteil")
     return (
         '<form class="filters" method="get" action="/">'
-        '<input type="search" name="q" placeholder="Search titles" aria-label="Search titles" '
+        '<input type="search" name="q" placeholder="Titel suchen" aria-label="Titel suchen" '
         f'value="{escape(f.q, quote=True)}">'
-        f'<select name="kind" aria-label="Kind">{kinds}</select>'
-        f'<select name="verdict" aria-label="Verdict">{verdicts}</select>'
-        f'<input type="date" name="since" value="{escape(f.since, quote=True)}" title="From" '
-        'aria-label="From">'
-        f'<input type="date" name="until" value="{escape(f.until, quote=True)}" title="To" '
-        'aria-label="To">'
-        '<button type="submit">Filter</button> <a href="/">Reset</a></form>'
+        f'<select name="kind" aria-label="Art">{kinds}</select>'
+        f'<select name="verdict" aria-label="Urteil">{verdicts}</select>'
+        f'<input type="date" name="since" value="{escape(f.since, quote=True)}" title="Von" '
+        'aria-label="Von">'
+        f'<input type="date" name="until" value="{escape(f.until, quote=True)}" title="Bis" '
+        'aria-label="Bis">'
+        '<button type="submit">Filtern</button> <a href="/">Zurücksetzen</a></form>'
     )
 
 
 def _start_card() -> str:
     return (
         '<div><a href="/capture" class="card blank"><span class="ttl">'
-        f"{theme._PLUS} New investigation</span>"
-        '<p class="ph">Paste a link, text or file</p><p class="ph last">&nbsp;</p>'
+        f"{theme._PLUS} Neue Recherche</span>"
+        '<p class="ph">Link, Text oder Datei einfügen</p><p class="ph last">&nbsp;</p>'
         f'</a><div class="dep">{theme.depth_buttons()}</div></div>'
     )
 
@@ -304,8 +309,9 @@ def history_page(
         )
     elif not pool:
         top = (
-            '<section class="empty"><h2>No Runs yet</h2>'
-            "<p>Press New investigation, or pick a Depth below. A finished Report appears here.</p>"
+            '<section class="empty"><h2>Noch keine Läufe</h2>'
+            "<p>Drücke „Neue Recherche“ oder wähle unten eine Tiefe. "
+            "Ein fertiger Bericht erscheint hier.</p>"
             f'<div class="tray first">{tray}</div></section>'
         )
     else:
@@ -316,11 +322,11 @@ def history_page(
     if entries:
         rows = "".join(_drawer_row(e, active) for e in entries)
     elif total:
-        rows = '<p class="none">No Run matches these filters.</p>'
+        rows = '<p class="none">Kein Lauf passt zu diesen Filtern.</p>'
     else:
-        rows = '<p class="none">No Runs yet.</p>'
+        rows = '<p class="none">Noch keine Läufe.</p>'
     drawer = (
-        f'<section class="drawer" id="runs"><div class="dh"><h2>All Runs</h2>'
+        f'<section class="drawer" id="runs"><div class="dh"><h2>Alle Läufe</h2>'
         f"{_filter_form(f)}</div>{rows}</section>"
     )
     body = f'<div class="notes">{banner}</div>' if banner else ""

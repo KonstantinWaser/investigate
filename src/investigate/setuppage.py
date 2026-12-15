@@ -22,13 +22,21 @@ REFRESH_SECONDS = 4
 MAX_REFRESHES = 30
 
 NOTICES = {
-    "claude-login": "The login started in its own window. This page updates when it is done.",
-    "browser-login": "Chrome opened. Log in, then close the window; this page updates then.",
-    "ffmpeg": "The installer started in its own window. Restart Investigate afterwards so it "
-    "finds ffmpeg.",
-    "inbox": "Saved the Inbox settings.",
-    "autostart": "Saved. The tray applies it now.",
-    "browser-flag": "Saved.",
+    "claude-login": (
+        "Die Anmeldung läuft in einem eigenen Fenster. "
+        "Diese Seite aktualisiert sich, wenn sie fertig ist."
+    ),
+    "browser-login": (
+        "Chrome hat sich geöffnet. Melde dich an und schließe dann das Fenster; "
+        "danach aktualisiert sich diese Seite."
+    ),
+    "ffmpeg": (
+        "Das Installationsprogramm läuft in einem eigenen Fenster. "
+        "Starte Investigate danach neu, damit es ffmpeg findet."
+    ),
+    "inbox": "Die Einstellungen des Eingangs sind gespeichert.",
+    "autostart": "Gespeichert. Der Tray übernimmt es jetzt.",
+    "browser-flag": "Gespeichert.",
 }
 
 _CSS_EXTRA = ""  # the look in `theme` covers every control on this page
@@ -42,7 +50,7 @@ def setup_csp() -> str:
     )
 
 
-def _pill(ok: bool, yes: str = "Ready", no: str = "To do") -> str:
+def _pill(ok: bool, yes: str = "Bereit", no: str = "Zu tun") -> str:
     return f'<span class="pill {"ok" if ok else "todo"}">{escape(yes if ok else no)}</span>'
 
 
@@ -57,7 +65,7 @@ def _button(action: str, label: str, *, fields: str = "") -> str:
     )
 
 
-def _step(title: str, ok: bool, body: str, *, yes: str = "Ready", no: str = "To do") -> str:
+def _step(title: str, ok: bool, body: str, *, yes: str = "Bereit", no: str = "Zu tun") -> str:
     return f'<section class="step"><h2>{escape(title)} {_pill(ok, yes, no)}</h2>{body}</section>'
 
 
@@ -65,35 +73,35 @@ def _claude(s: SetupStatus) -> str:
     agent = s.agent
     if not agent.installed:
         body = (
-            "<p>Claude Code is not installed.</p>"
-            f"<p>{_link(CLAUDE_INSTALL_URL, 'Open the official install page')}, install it, "
-            "then reload this page.</p>"
+            "<p>Claude Code ist nicht installiert.</p>"
+            f"<p>{_link(CLAUDE_INSTALL_URL, 'Offizielle Installationsseite öffnen')}, "
+            "installiere es, dann lade diese Seite neu.</p>"
         )
-        return _step("Claude Code", False, body, no="Not installed")
+        return _step("Claude Code", False, body, no="Nicht installiert")
     if agent.logged_in is True:
-        return _step("Claude Code", True, "<p>Installed and logged in.</p>", yes="Logged in")
+        return _step("Claude Code", True, "<p>Installiert und angemeldet.</p>", yes="Angemeldet")
     if agent.logged_in is False:
         body = (
-            "<p>Installed, but not logged in.</p>"
-            + _button("claude-login", "Log in")
-            + '<p class="help">Opens the official <code>claude auth login</code> in its own '
-            "window. If you use an API key or a cloud provider through environment variables, "
-            "you can skip this.</p>"
+            "<p>Installiert, aber nicht angemeldet.</p>"
+            + _button("claude-login", "Anmelden")
+            + '<p class="help">Öffnet das offizielle <code>claude auth login</code> in einem '
+            "eigenen Fenster. Wenn du einen API-Schlüssel oder einen Cloud-Anbieter über "
+            "Umgebungsvariablen nutzt, kannst du das überspringen.</p>"
         )
-        return _step("Claude Code", False, body, no="Not logged in")
+        return _step("Claude Code", False, body, no="Nicht angemeldet")
     body = (
-        "<p>Installed. The login could not be checked "
-        f"(<code>claude auth status</code> gave no answer, exit code {agent.code}).</p>"
-        + _button("claude-login", "Log in")
+        "<p>Installiert. Die Anmeldung ließ sich nicht prüfen "
+        f"(<code>claude auth status</code> gab keine Antwort, Exit-Code {agent.code}).</p>"
+        + _button("claude-login", "Anmelden")
     )
-    return _step("Claude Code", False, body, no="Login not verified")
+    return _step("Claude Code", False, body, no="Anmeldung ungeprüft")
 
 
 def _contexts(s: SetupStatus, outcomes: Sequence[UploadOutcome]) -> str:
     listed = "".join(
         f"<li>{escape(c.name)}: <code>{escape(c.path)}</code></li>" for c in s.contexts
     )
-    files = f'<ul class="files">{listed}</ul>' if listed else "<p>No Context files yet.</p>"
+    files = f'<ul class="files">{listed}</ul>' if listed else "<p>Noch keine Kontext-Dateien.</p>"
     results = "".join(
         f'<li class="{"bad" if o.status in ("rejected", "kept") else "ok"}">'
         f"{escape(o.message)}</li>"
@@ -103,48 +111,53 @@ def _contexts(s: SetupStatus, outcomes: Sequence[UploadOutcome]) -> str:
     form = (
         '<form method="post" action="/setup/contexts" enctype="multipart/form-data">'
         '<input type="file" name="files" multiple accept=".md,.markdown,.txt,text/*" '
-        'aria-label="Context files">'
-        '<label><input type="checkbox" name="replace"> Replace files that already exist</label>'
-        '<button type="submit">Upload</button></form>'
+        'aria-label="Kontext-Dateien">'
+        '<label><input type="checkbox" name="replace"> Vorhandene Dateien ersetzen</label>'
+        '<button type="submit">Hochladen</button></form>'
     )
     help_html = (
-        '<p class="help">A Context file is a Markdown file about what you work on. Reports '
-        "relate their findings to it. Files are copied into the contexts folder of the data "
-        f"folder (up to {MAX_CONTEXT_BYTES // 1024} KB each).</p>"
+        '<p class="help">Eine Kontext-Datei ist eine Markdown-Datei darüber, woran du arbeitest. '
+        "Berichte setzen ihre Ergebnisse dazu in Beziehung. Die Dateien werden in den "
+        f"Ordner contexts des Datenordners kopiert (je bis {MAX_CONTEXT_BYTES // 1024} KB).</p>"
     )
-    return _step("Context files", bool(s.contexts), files + results_html + form + help_html)
+    return _step("Kontext-Dateien", bool(s.contexts), files + results_html + form + help_html)
 
 
 def _browser(s: SetupStatus) -> str:
     if not s.chrome:
         body = (
-            "<p>Google Chrome was not found.</p>"
-            f"<p>{_link(CHROME_URL, 'Download Chrome')}, install it, then reload this page.</p>"
+            "<p>Google Chrome wurde nicht gefunden.</p>"
+            f"<p>{_link(CHROME_URL, 'Chrome herunterladen')}, installiere es "
+            "und lade diese Seite neu.</p>"
         )
-        return _step("Browser profile", False, body, no="Chrome missing")
+        return _step("Browserprofil", False, body, no="Chrome fehlt")
     if s.browser_login_running:
-        body = "<p>The login window is open. Log in, then close it.</p>"
-        return _step("Browser profile", False, body, no="Login open")
+        body = "<p>Das Anmeldefenster ist offen. Melde dich an und schließe es dann.</p>"
+        return _step("Browserprofil", False, body, no="Anmeldung offen")
     if s.browser_profile_busy and not s.browser_logged_in:
-        body = "<p>The browser profile is in use (a Run or another window). Try again later.</p>"
-        return _step("Browser profile", False, body, no="In use")
+        body = (
+            "<p>Das Browserprofil ist in Benutzung (ein Lauf oder ein anderes Fenster). "
+            "Versuche es später erneut.</p>"
+        )
+        return _step("Browserprofil", False, body, no="In Benutzung")
     if not s.browser_logged_in:
         body = (
-            "<p>Chrome is installed. Log in once to YouTube, Instagram and X so Runs and the "
-            "Inboxes can use your accounts.</p>" + _button("browser-login", "Log in to sites")
+            "<p>Chrome ist installiert. Melde dich einmal bei YouTube, Instagram und X an, "
+            "damit Läufe und Eingänge deine Konten nutzen können.</p>"
+            + _button("browser-login", "Bei Seiten anmelden")
         )
-        return _step("Browser profile", False, body, no="Not logged in")
-    body = "<p>A login is recorded for the browser profile.</p>"
+        return _step("Browserprofil", False, body, no="Nicht angemeldet")
+    body = "<p>Für das Browserprofil ist eine Anmeldung gespeichert.</p>"
     if s.browser_flag:
-        body += "<p>Runs use the logged-in browser.</p>"
+        body += "<p>Läufe nutzen den angemeldeten Browser.</p>"
     else:
         body += _button(
             "browser-flag",
-            "Let Runs use the logged-in browser",
+            "Läufe den angemeldeten Browser nutzen lassen",
             fields=('<input type="hidden" name="browser" value="on">'),
         )
-    body += _button("browser-login", "Log in again")
-    return _step("Browser profile", True, body, yes="Logged in")
+    body += _button("browser-login", "Erneut anmelden")
+    return _step("Browserprofil", True, body, yes="Angemeldet")
 
 
 def _inbox(s: SetupStatus, title: str, field: str, label: str, value: str, help_text: str) -> str:
@@ -155,10 +168,10 @@ def _inbox(s: SetupStatus, title: str, field: str, label: str, value: str, help_
         f'<label>{escape(label)} <input type="text" name="{field}" size="42" '
         f'value="{escape(value, quote=True)}"></label>'
         f'<input type="hidden" name="{other}" value="{escape(other_value, quote=True)}">'
-        '<button type="submit">Save</button></form>'
-        f'<p class="help">{escape(help_text)} Empty turns it off.</p>'
+        '<button type="submit">Speichern</button></form>'
+        f'<p class="help">{escape(help_text)} Leer schaltet ihn aus.</p>'
     )
-    return _step(title, bool(value), body, yes="On", no="Off")
+    return _step(title, bool(value), body, yes="An", no="Aus")
 
 
 def _transcription(s: SetupStatus) -> str:
@@ -166,27 +179,28 @@ def _transcription(s: SetupStatus) -> str:
         extra = (
             ""
             if s.whisper
-            else '<p class="help">faster-whisper is missing: <code>uv sync --extra '
-            "transcribe</code></p>"
+            else '<p class="help">faster-whisper fehlt: <code>uv sync --extra transcribe</code></p>'
         )
-        return _step("Transcription", s.whisper, "<p>ffmpeg is installed.</p>" + extra, no="Partly")
+        return _step(
+            "Transkription", s.whisper, "<p>ffmpeg ist installiert.</p>" + extra, no="Teilweise"
+        )
     if s.winget:
         body = (
-            "<p>ffmpeg is not installed. It decodes the audio of videos and reels for "
-            "transcription.</p>" + _button("ffmpeg", "Install ffmpeg with winget")
+            "<p>ffmpeg ist nicht installiert. Es dekodiert den Ton von Videos und Reels "
+            "für die Transkription.</p>" + _button("ffmpeg", "ffmpeg mit winget installieren")
         )
     else:
         body = (
-            "<p>ffmpeg is not installed and winget was not found.</p>"
-            f"<p>{_link(FFMPEG_URL, 'Download ffmpeg')}</p>"
+            "<p>ffmpeg ist nicht installiert und winget wurde nicht gefunden.</p>"
+            f"<p>{_link(FFMPEG_URL, 'ffmpeg herunterladen')}</p>"
         )
-    return _step("Transcription", False, body + _optional_help(), no="ffmpeg missing")
+    return _step("Transkription", False, body + _optional_help(), no="ffmpeg fehlt")
 
 
 def _optional_help() -> str:
     return (
-        '<p class="help">Optional. Without it, videos are checked on subtitles, title and '
-        "description only.</p>"
+        '<p class="help">Optional. Ohne sie werden Videos nur anhand von Untertiteln, Titel und '
+        "Beschreibung geprüft.</p>"
     )
 
 
@@ -194,10 +208,10 @@ def _autostart(s: SetupStatus) -> str:
     checked = " checked" if s.start_at_login else ""
     body = (
         '<form method="post" action="/setup/autostart">'
-        f'<label><input type="checkbox" name="start_at_login"{checked}> Start the tray when I '
-        'log in</label><button type="submit">Save</button></form>'
+        f'<label><input type="checkbox" name="start_at_login"{checked}> Tray beim Anmelden '
+        'starten</label><button type="submit">Speichern</button></form>'
     )
-    return _step("Start at login", s.start_at_login, body, yes="On", no="Off")
+    return _step("Start beim Anmelden", s.start_at_login, body, yes="An", no="Aus")
 
 
 def _refresh(s: SetupStatus, did: str, tick: int) -> str:
@@ -237,30 +251,31 @@ def setup_page(
             _browser(status),
             _inbox(
                 status,
-                "YouTube Inbox",
+                "YouTube-Eingang",
                 "playlist",
-                "Playlist URL or id",
+                "Playlist-URL oder -ID",
                 status.playlist,
-                "Videos you add to this playlist are fact-checked twice a day.",
+                "Videos, die du dieser Playlist hinzufügst, werden zweimal täglich faktengeprüft.",
             ),
             _inbox(
                 status,
-                "Instagram Inbox",
+                "Instagram-Eingang",
                 "collection",
-                "Collection name",
+                "Name der Sammlung",
                 status.collection,
-                "Reels you save to this Collection are fact-checked. Needs the browser login"
-                + ("" if status.playwright else " and `uv sync --extra instagram`")
+                "Reels, die du in dieser Sammlung speicherst, werden faktengeprüft. "
+                "Braucht die Browser-Anmeldung"
+                + ("" if status.playwright else " und `uv sync --extra instagram`")
                 + ".",
             ),
             _transcription(status),
             _autostart(status),
         ]
     refresh = _refresh(status, did, tick)
-    inner = f"<h1>Setup</h1>{banner}{''.join(steps)}"
+    inner = f"<h1>Einrichtung</h1>{banner}{''.join(steps)}"
     return theme.document(
-        "Setup",
-        f'<main class="rp">{theme.sheet("Setup", inner)}</main>',
+        "Einrichtung",
+        f'<main class="rp">{theme.sheet("Einrichtung", inner)}</main>',
         head=refresh,
         extra_css=_CSS_EXTRA,
         nav=theme.chrome("setup"),

@@ -62,7 +62,7 @@ def test_promote_creates_a_linked_investigation_on_the_same_item(home, server):
     assert (folder / "attachments" / "transcript.txt").read_bytes() == b"hello transcript"
     assert "research agent" in server.fake.requests[-1].prompt
     assert "fact-checking agent" not in server.fake.requests[-1].prompt
-    assert "Promoted from the Fact-check" in (folder / "report.html").read_text(encoding="utf-8")
+    assert "Entstanden aus dem Faktencheck" in (folder / "report.html").read_text(encoding="utf-8")
     assert entries[fc.id].promoted_from is None
 
 
