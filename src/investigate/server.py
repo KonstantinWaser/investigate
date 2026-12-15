@@ -26,11 +26,12 @@ from datetime import UTC, datetime
 from email.parser import BytesParser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from investigate import history
+from investigate import history, theme
 from investigate.attachments import AttachmentError, AttachmentSource, Upload, check_attachments
 from investigate.capture import capture_csp, capture_page
 from investigate.config import Config, ConfigError, Depth, load_config, validate_raw
@@ -663,6 +664,16 @@ class _Handler(BaseHTTPRequestHandler):
                 {"Content-Security-Policy": "frame-ancestors 'none'"},
             )
             return
+        if url.path == theme.MANIFEST_PATH:
+            self._send(
+                HTTPStatus.OK,
+                json.dumps(theme.manifest()).encode(),
+                "application/manifest+json",
+            )
+            return
+        if url.path == "/favicon.ico" or url.path.startswith("/icons/"):
+            self._icon(url.path.rsplit("/", 1)[1])
+            return
         if url.path == "/settings":
             self._settings_get(parse_qs(url.query))
             return
@@ -700,7 +711,8 @@ class _Handler(BaseHTTPRequestHandler):
             # No scripts at all: progress is a meta refresh, the ask box a plain form post.
             policy = (
                 "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
-                "font-src data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+                "manifest-src 'self'; font-src data:; frame-ancestors 'none'; form-action 'self'; "
+                "base-uri 'none'"
             )
             self._send(
                 HTTPStatus.OK,
@@ -720,6 +732,14 @@ class _Handler(BaseHTTPRequestHandler):
                     "Content-Disposition": "inline" if ctype in _INLINE_TYPES else "attachment",
                 },
             )
+
+    def _icon(self, name: str) -> None:
+        file = resources.files("investigate") / "icons" / name
+        if not re.fullmatch(r"[a-z0-9-]+\.(png|ico)", name) or not file.is_file():
+            self._text(HTTPStatus.NOT_FOUND, "not found")
+            return
+        ctype = "image/x-icon" if name.endswith(".ico") else "image/png"
+        self._send(HTTPStatus.OK, file.read_bytes(), ctype)
 
     # POST and DELETE
 

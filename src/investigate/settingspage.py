@@ -31,7 +31,8 @@ def settings_csp() -> str:
     """No script at all; this page's style by hash; the form posts to ourselves; no framing."""
     return (
         f"default-src 'none'; style-src {_hash(_CSS + _CSS_EXTRA)}; font-src data:; "
-        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        "img-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'"
     )
 
 

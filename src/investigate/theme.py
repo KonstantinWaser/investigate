@@ -434,6 +434,44 @@ CLIP = (
 )
 
 
+APP_NAME = "Investigate"
+MANIFEST_PATH = "/manifest.webmanifest"
+# Every page's head: icons and the manifest that lets Edge install the page as an app. Absolute
+# paths, because a Report is served under /runs/<id>/.
+APP_LINKS = (
+    '<link rel="icon" href="/favicon.ico" sizes="32x32">'
+    '<link rel="icon" type="image/png" href="/icons/icon-32.png" sizes="32x32">'
+    '<link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192">'
+    '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">'
+    f'<link rel="manifest" href="{MANIFEST_PATH}">'
+    '<meta name="theme-color" content="#23508a">'
+    f'<meta name="application-name" content="{APP_NAME}">'
+)
+
+
+def manifest() -> dict:
+    return {
+        "name": APP_NAME,
+        "short_name": APP_NAME,
+        "id": "/",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#122019",
+        "theme_color": "#23508a",
+        "icons": [
+            {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {
+                "src": "/icons/icon-maskable-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
+            },
+        ],
+    }
+
+
 def document(
     title: str,
     body: str,
@@ -447,6 +485,6 @@ def document(
     return (
         f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"{head}<title>{escape(title)}</title><style>{style()}{extra_css}</style></head>"
+        f"{APP_LINKS}{head}<title>{escape(title)}</title><style>{style()}{extra_css}</style></head>"
         f'<body><div class="pg">{nav}{body}</div></body></html>'
     )

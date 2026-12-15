@@ -1,5 +1,6 @@
 import re
 
+from investigate import theme
 from investigate.report import ReportInput, render_report
 from investigate.result import parse_result
 from tests.fakes import GOOD_RESULT
@@ -30,6 +31,10 @@ def test_report_shows_structured_result():
 
 def test_report_is_self_contained():
     html = _render(GOOD_RESULT)
+    # The head's app icon and manifest links are root-relative: they load only when the Report is
+    # served by the app, and a saved file simply shows no icon. Everything else stays checked.
+    assert theme.APP_LINKS in html
+    html = html.replace(theme.APP_LINKS, "")
     assert "<script" not in html
     assert "<link" not in html
     assert "<img" not in html
