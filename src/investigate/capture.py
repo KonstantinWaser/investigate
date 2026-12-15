@@ -104,8 +104,8 @@ def capture_csp() -> str:
     """Allows exactly this page's script and style, posting to ourselves, and no framing."""
     return (
         f"default-src 'none'; script-src {_hash(_JS)}; style-src {_hash(_CSS + _CSS_EXTRA)}; "
-        "font-src data:; connect-src 'self'; img-src blob:; form-action 'self'; "
-        "frame-ancestors 'none'; base-uri 'none'"
+        "font-src data:; connect-src 'self'; img-src blob: 'self'; manifest-src 'self'; "
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
 
 

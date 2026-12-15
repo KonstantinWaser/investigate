@@ -38,7 +38,7 @@ HEAD_MARK = "<!--investigate:head-->"
 NAV_MARK = "<!--investigate:nav-->"  # the server swaps in the header with its links
 # Written into every Report; a Report without it is drawn again at start-up (see `restyle`).
 LOOK_PREFIX = "<!--investigate:look="
-LOOK_MARK = LOOK_PREFIX + "2-->"
+LOOK_MARK = LOOK_PREFIX + "3-->"
 
 
 def render_followups(entries: list[dict]) -> str:
